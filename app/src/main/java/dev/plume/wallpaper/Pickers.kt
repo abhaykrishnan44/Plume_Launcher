@@ -57,6 +57,7 @@ import dev.plume.wallpaper.importVideoWallpaper
 import dev.plume.wallpaper.importWallpaper
 import dev.plume.wallpaper.packFileName
 import dev.plume.wallpaper.validVideo
+import dev.plume.wallpaper.availableVideoScenes
 import dev.plume.wallpaper.videoScenes
 import java.io.File
 import java.io.IOException
@@ -159,15 +160,24 @@ internal fun MainActivity.pickActiveWallpaper(forDark: Boolean) {
         rows += page(getString(R.string.wp_sources), getString(R.string.n_on, wpSourceList().count { wpSourceOn(it.first) })) { pickWpSources(back = again) }
         rows += page(getString(R.string.tmdb_artwork), getString(if (Tmdb.key(this) == null) R.string.off else R.string.on)) { configureTmdb(back = again) }
     }
+    if (current == AERIAL_AUTO_CHOICE) {
+        val all = downloadedAerialFiles()
+        val sel = aerialAutoSelection()
+        val countLabel = if (sel.isEmpty()) getString(R.string.aerial_auto_all, all.size) else getString(R.string.aerial_auto_selected, sel.size)
+        val cycleLabel = getString(AERIAL_CYCLE_MINUTES.getValue(aerialCycleMinutes()))
+        rows += page(getString(R.string.aerial_auto_choose_videos), countLabel) { pickAerialAutoSelection(forDark, back = again) }
+        rows += page(getString(R.string.aerial_auto_cycle_time), cycleLabel) { pickAerialCycleEvery(again) }
+        rows += page(getString(R.string.aerial_auto_next_video)) { nextAerialVideo(); again() }
+    }
     val preview = wallpaperThumb(current, forDark, true)
     val controls = rows.ifEmpty {
         listOf(page(getString(R.string.wall_preview)) { previewWallpaper(current, again) })
     }
     val styles = controls.map { (title) ->
         RowStyle(icon = when (title) {
-            getString(R.string.wall_edit_photos) -> R.drawable.ms_photo_library
-            getString(R.string.folder_photo_changes) -> R.drawable.ms_schedule
-            getString(R.string.wall_shuffle_now) -> R.drawable.ms_shuffle
+            getString(R.string.wall_edit_photos), getString(R.string.aerial_auto_choose_videos) -> R.drawable.ms_photo_library
+            getString(R.string.folder_photo_changes), getString(R.string.aerial_auto_cycle_time) -> R.drawable.ms_schedule
+            getString(R.string.wall_shuffle_now), getString(R.string.aerial_auto_next_video) -> R.drawable.ms_shuffle
             getString(R.string.wp_sources) -> R.drawable.ms_filter_list
             getString(R.string.tmdb_artwork) -> R.drawable.ms_landscape
             else -> R.drawable.ms_play_circle
@@ -180,14 +190,73 @@ internal fun MainActivity.pickActiveWallpaper(forDark: Boolean) {
 }
 
 internal fun MainActivity.pickAutomaticWallpaper(forDark: Boolean, focusOn: String? = null) {
-    val tiles = listOf(Bing.CHOICE, ShowsWall.CHOICE).map { choice ->
-        Tile(wallpaperName(choice), choice) {
-            setWallpaper(forDark, choice)
-            previewWallpaper(choice) { pickAutomaticWallpaper(forDark, choice) }
+    val tiles = listOf(
+        Tile(wallpaperName(Bing.CHOICE), Bing.CHOICE) {
+            setWallpaper(forDark, Bing.CHOICE)
+            previewWallpaper(Bing.CHOICE) { pickAutomaticWallpaper(forDark, Bing.CHOICE) }
+        },
+        Tile(wallpaperName(ShowsWall.CHOICE), ShowsWall.CHOICE) {
+            setWallpaper(forDark, ShowsWall.CHOICE)
+            previewWallpaper(ShowsWall.CHOICE) { pickAutomaticWallpaper(forDark, ShowsWall.CHOICE) }
+        },
+        Tile(getString(R.string.aerial_views), AERIAL_AUTO_CHOICE, cover = R.drawable.wall_cover_aerial, captionIcon = R.drawable.ms_movie) {
+            if (downloadedAerialFiles().isEmpty()) {
+                toast(getString(R.string.aerial_download_first), long = true)
+                pickVideoWallpaper(forDark)
+            } else {
+                setWallpaper(forDark, AERIAL_AUTO_CHOICE)
+                pickActiveWallpaper(forDark)
+            }
+        },
+    )
+    wallGrid(getString(R.string.wall_automatic), listOf(null to tiles), forDark, currentWallpaper(forDark), focusOn,
+        columns = 3, tileHeight = 94) { pickWallpaper(forDark, getString(R.string.wall_automatic)) }
+}
+
+internal fun MainActivity.pickAerialAutoSelection(forDark: Boolean, focusOn: String? = null, back: () -> Unit) {
+    val files = downloadedAerialFiles()
+    if (files.isEmpty()) {
+        toast(getString(R.string.aerial_download_first), long = true)
+        return back()
+    }
+    val selected = aerialAutoSelection()
+    val tiles = files.map { file ->
+        val choice = "video:${file.name}"
+        val name = wallpaperName(choice)
+        val on = selected.isEmpty() || file.name in selected
+        Tile(name, choice, checked = on) {
+            val base = if (selected.isEmpty()) files.mapTo(mutableSetOf()) { it.name } else selected.toMutableSet()
+            if (file.name in base) {
+                if (base.size <= 1) toast(getString(R.string.aerial_download_first))
+                else base.remove(file.name)
+            } else {
+                base.add(file.name)
+            }
+            if (base.size == files.size) prefs.edit().remove("wp_aerial_selected").apply()
+            else prefs.edit().putStringSet("wp_aerial_selected", base).apply()
+            if (currentWallpaper() == AERIAL_AUTO_CHOICE && prefs.getString("wp_aerial_current", null)?.let { it !in base } == true) {
+                nextAerialVideo()
+            }
+            pickAerialAutoSelection(forDark, choice, back)
         }
     }
-    wallGrid(getString(R.string.wall_automatic), listOf(null to tiles), forDark, currentWallpaper(forDark), focusOn,
-        columns = 2, tileHeight = 94) { pickWallpaper(forDark, getString(R.string.wall_automatic)) }
+    wallGrid(getString(R.string.aerial_auto_choose_videos), listOf(null to tiles), forDark, "", focusOn,
+        columns = 3, tileHeight = 62, crumb = getString(R.string.wall_automatic)) { back() }
+}
+
+internal fun MainActivity.pickAerialCycleEvery(back: () -> Unit) {
+    val current = aerialCycleMinutes()
+    val rows = AERIAL_CYCLE_MINUTES.map { (minutes, name) ->
+        page(getString(name), if (minutes == current) CHOSEN else "") {
+            prefs.edit().putInt("wp_aerial_every", minutes).apply()
+            if (currentWallpaper() == AERIAL_AUTO_CHOICE) {
+                loadWallpaper()
+                scheduleWallpaperTick()
+            }
+            back()
+        }
+    }
+    showPage(getString(R.string.aerial_auto_cycle_time), rows, AERIAL_CYCLE_MINUTES.keys.indexOf(current).coerceAtLeast(0), back = back)
 }
 
 internal fun MainActivity.pickMyPhotos(forDark: Boolean, focusOn: String? = null) {
@@ -213,6 +282,7 @@ internal fun MainActivity.pickMyPhotos(forDark: Boolean, focusOn: String? = null
 internal class Tile(val name: String, val choice: String? = null, val icon: Int? = null, val help: Int? = null,
                          val cover: Int? = null, val checked: Boolean = false, val hideLabel: Boolean = false,
                          val captionIcon: Int? = null, val detail: String? = null,
+                         val downloaded: Boolean = false,
                          val action: () -> Unit)
 
 /** Focus [focusOn] by choice or label. If it is gone, focus the active wallpaper. */
@@ -425,6 +495,15 @@ internal fun MainActivity.wallpaperTile(tile: Tile, forDark: Boolean, chosen: Bo
     val frame = FrameLayout(this).apply {
         addView(pic, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (tile.hideLabel) alpha = .87f
+        if (tile.downloaded) addView(icon(R.drawable.ms_download_done, 16, Color.WHITE).apply {
+            setPadding(dp(4), dp(3), dp(4), dp(3))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(5).toFloat()
+                setColor(0xD9232228.toInt())
+            }
+        }, FrameLayout.LayoutParams(dp(24), dp(22), Gravity.TOP or Gravity.END).apply {
+            setMargins(0, dp(6), dp(6), 0)
+        })
         if (chosen) addView(icon(R.drawable.ms_check, 18, Color.WHITE).apply {
             setPadding(dp(4), dp(4), dp(4), dp(4))
             background = GradientDrawable().apply {
@@ -488,7 +567,7 @@ internal fun MainActivity.wallpaperTile(tile: Tile, forDark: Boolean, chosen: Bo
 /** A random live scene: played at once when it's on the TV, downloaded first when not. */
 internal fun MainActivity.surpriseVideo(forDark: Boolean, back: () -> Unit) {
     val dir = wallpaperDir() ?: return
-    val scene = videoScenes(this).randomOrNull() ?: return
+    val scene = availableVideoScenes(this).randomOrNull() ?: return
     val file = File(dir, scene.file)
     if (file.isFile && validVideo(file)) previewVideo(forDark, file, back)
     else downloadVideo(forDark, scene, file, back)
@@ -586,9 +665,10 @@ internal fun MainActivity.finishPhotoPreview(apply: Boolean, returnToPicker: Boo
 internal fun MainActivity.cleanUnusedVideoWallpapers(dir: File) {
     val light = prefs.getString("wp_light", null)
     val dark = prefs.getString("wp_dark", null)
-    // Scenes the Aerial Views screensaver plays share this folder: keep them while it's on.
+    // Scenes the Aerial Views screensaver or Automatic Aerial Views cycle plays stay permanently on disk.
     val screensaver = if (aerialScreensaverOn()) aerialScenes(this).map { it.file }.toSet() else emptySet()
-    val catalogFiles = videoScenes(this).map { it.file }.toSet() - screensaver
+    val autoSelected = if (light == AERIAL_AUTO_CHOICE || dark == AERIAL_AUTO_CHOICE) aerialAutoCandidates().map { it.name }.toSet() else emptySet()
+    val catalogFiles = videoScenes(this).map { it.file }.toSet() - screensaver - autoSelected
     dir.listFiles { f -> f.extension.equals("mp4", true) }?.forEach { file ->
         val choice = "video:${file.name}"
         if (file.name in catalogFiles && choice != light && choice != dark) {
@@ -601,10 +681,11 @@ internal fun MainActivity.pickVideoWallpaper(forDark: Boolean, focusOn: String? 
     fun returnToControl(id: Int) = pickVideoWallpaper(forDark, getString(id))
     val dir = wallpaperDir() ?: return
     val current = currentWallpaper(forDark)
-    val allScenes = videoScenes(this)
-    val currentScene = allScenes.firstOrNull { "video:${it.file}" == current }
+    val allScenes = availableVideoScenes(this)
+    val catalogFiles = videoScenes(this)
+    val currentScene = catalogFiles.firstOrNull { "video:${it.file}" == current }
     val files = dir.listFiles { f -> f.extension.equals("mp4", true) }?.sortedBy { it.name } ?: emptyList()
-    val own = files.filterNot { file -> allScenes.any { it.file == file.name } }
+    val own = files.filterNot { file -> catalogFiles.any { it.file == file.name } }
     val keepOne = prefs.getBoolean("video_keep_one", false)
 
     val rows = listOf(
@@ -653,18 +734,18 @@ internal fun MainActivity.pickVideoWallpaper(forDark: Boolean, focusOn: String? 
 internal fun MainActivity.pickVideoScenesList(forDark: Boolean, title: String, scenes: List<VideoScene>, focusOn: String? = null, onBack: () -> Unit) {
     val dir = wallpaperDir() ?: return
     val current = currentWallpaper(forDark)
-    val rows = scenes.map { item ->
+    val tiles = scenes.map { item ->
         val file = File(dir, item.file)
-        page(item.name, if (current == "video:${file.name}") CHOSEN else "") {
-            val back = { pickVideoScenesList(forDark, title, scenes, item.name, onBack) }
-            if (file.isFile && validVideo(file)) previewVideo(forDark, file, back)
-            else downloadVideo(forDark, item, file, back)
+        val downloaded = file.isFile && validVideo(file)
+        val back = { pickVideoScenesList(forDark, title, scenes, item.name, onBack) }
+        if (downloaded) {
+            Tile(item.name, "video:${file.name}", downloaded = true) { previewVideo(forDark, file, back) }
+        } else {
+            Tile(item.name, "vscene:${item.file}") { downloadVideo(forDark, item, file, back) }
         }
     }
-    val initialIndex = rows.indexOfFirst { it.first == (focusOn ?: wallpaperName(current)) }.coerceAtLeast(0)
-    showPage(title, rows, initialIndex) {
-        onBack()
-    }
+    wallGrid(title, listOf(null to tiles), forDark, current, focusOn,
+        columns = 3, tileHeight = 62, crumb = getString(R.string.aerial_views)) { onBack() }
 }
 
 internal fun MainActivity.downloadVideo(forDark: Boolean, item: VideoScene, file: File, onBack: () -> Unit) {
@@ -736,7 +817,7 @@ internal fun MainActivity.previewVideo(forDark: Boolean, file: File, back: () ->
     ), top = preview, back = back)
     pageExit = {
         preview.stopPlayback()
-        if (resumed && currentWallpaper().startsWith("video:")) videoWallpaper.resume()
+        if (resumed && isVideoWallpaperChoice(currentWallpaper())) videoWallpaper.resume()
     }
     preview.start()
 }

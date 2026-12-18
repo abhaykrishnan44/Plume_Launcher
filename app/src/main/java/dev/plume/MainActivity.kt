@@ -113,6 +113,10 @@ import dev.plume.ui.label
 import dev.plume.ui.lookOf
 import dev.plume.ui.glassScreen
 import dev.plume.ui.glassSharp
+import dev.plume.wallpaper.AERIAL_AUTO_CHOICE
+import dev.plume.wallpaper.isVideoWallpaperChoice
+import dev.plume.wallpaper.aerialCycleMinutes
+import dev.plume.wallpaper.nextAerialVideo
 import dev.plume.wallpaper.Bing
 import dev.plume.wallpaper.PackPhoto
 import dev.plume.wallpaper.PhotoWallpaperSurface
@@ -368,7 +372,8 @@ class MainActivity : Activity() {
         layout.root?.addView(glass, 3, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         videoWallpaper = VideoWallpaper(findViewById<SurfaceView>(R.id.videoWallpaper),
             { layout.wallpaper?.alpha = 0f },
-            { layout.wallpaper?.alpha = 1f; if (resumed) toast(getString(R.string.video_cannot_play), long = true) })
+            { layout.wallpaper?.alpha = 1f; if (resumed) toast(getString(R.string.video_cannot_play), long = true) },
+            { if (currentWallpaper() == AERIAL_AUTO_CHOICE && aerialCycleMinutes() == 0) nextAerialVideo() })
         for (v in listOfNotNull(layout.appScroll, layout.watchScroll, layout.allApps)) v.setOnScrollChangeListener { _, _, _, _, _ -> glass.kick(150) }
         homeApps = AppRow(this, layout.appRow, layout.appScroll)
         homeCards = WatchRow(this, layout.watchRow, layout.watchTitle, layout.watchScroll)
@@ -493,7 +498,7 @@ class MainActivity : Activity() {
         ui.postDelayed({ if (resumed && settingsScrim.visibility != View.VISIBLE) isl.askAccess() }, 1500)
         val recentAppsRequested = intent.getBooleanExtra(Remap.OPEN_RECENT_APPS, false)
         val allAppsRequested = allAppsIntent(intent) || recentAppsRequested
-        if (currentWallpaper().startsWith("video:")) videoWallpaper.resume()
+        if (isVideoWallpaperChoice(currentWallpaper())) videoWallpaper.resume()
         returnKey = null // back by another way than Home: the next Home starts again at the first tile
         openedFrom?.get()?.let { tile ->
             ui.post {
@@ -857,6 +862,15 @@ class MainActivity : Activity() {
             if (currentWallpaper() == Bing.CHOICE) {
                 Bing.refresh(applicationContext, prefs)
                 ui.postDelayed(this, 60_000L)
+                return
+            }
+            if (currentWallpaper() == AERIAL_AUTO_CHOICE) {
+                val mins = aerialCycleMinutes()
+                if (mins <= 0) return
+                val every = mins * 60_000L
+                val wait = prefs.getLong("wp_aerial_at", 0) + every - System.currentTimeMillis()
+                if (wait <= 0) nextAerialVideo()
+                ui.postDelayed(this, if (wait <= 0) every else wait)
                 return
             }
             val every = photoEvery() * 60_000L

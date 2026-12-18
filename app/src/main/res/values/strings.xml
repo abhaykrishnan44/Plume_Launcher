@@ -472,4 +472,10 @@
     <string name="wall_tv_photos_detail">Browse folders or make a slideshow</string>
     <string name="wall_phone_detail">Scan a QR code to send photos or videos</string>
     <string name="wall_open_folder_hint">Press OK to open the folder.</string>
+    <string name="aerial_auto_choose_videos">Choose videos</string>
+    <string name="aerial_auto_all">All downloaded (%1$d)</string>
+    <string name="aerial_auto_selected">%1$d selected</string>
+    <string name="aerial_auto_cycle_time">Cycle time</string>
+    <string name="aerial_auto_full_video">Full video</string>
+    <string name="aerial_auto_next_video">Next video</string>
 </resources>

@@ -81,6 +81,7 @@ import dev.plume.wallpaper.finishPhotoPreview
 import dev.plume.wallpaper.glassActive
 import dev.plume.wallpaper.glassName
 import dev.plume.wallpaper.glassSpec
+import dev.plume.wallpaper.isVideoWallpaperChoice
 import dev.plume.wallpaper.loadWallpaper
 import dev.plume.wallpaper.photoEvery
 import dev.plume.wallpaper.pickPhotoEvery
@@ -303,7 +304,7 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
             renderSettings(R.string.isl_privacy)
         },
         R.string.glass to { d ->
-            val specs = if (currentWallpaper().startsWith("video:")) GLASS_SPECS - CLEAR else GLASS_SPECS
+            val specs = if (isVideoWallpaperChoice(currentWallpaper())) GLASS_SPECS - CLEAR else GLASS_SPECS
             prefs.edit().putString("glass_style", glassKey(specs.step(glassSpec().let { if (it in specs) it else FROSTED }, d))).apply()
             // Clear's sharp picture is made only while Clear is the style: load the wallpaper again to make it.
             if (glassSpec() == CLEAR && sharpPixels == null && Backdrop.of(currentWallpaper()) == Backdrop.PICTURE) loadWallpaper()
@@ -529,7 +530,7 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
             when {
                 k == R.string.theme && theme == "auto" -> autoNote()
                 k == R.string.theme && theme == "wallpaper" -> getString(R.string.help_theme_wallpaper)
-                k == R.string.glass && glassSpec() == CLEAR && currentWallpaper().startsWith("video:") -> getString(R.string.glass_clear_video)
+                k == R.string.glass && glassSpec() == CLEAR && isVideoWallpaperChoice(currentWallpaper()) -> getString(R.string.glass_clear_video)
                 // Fire OS never passes the Home key to Plume, so it can't see a double press there.
                 k == R.string.home_button && fireTv() -> getString(R.string.help_home_button_fire)
                 k in CUE_WX_ROWS && !prefs.contains("geo_lat") -> getString(R.string.isl_wx_needs_place)
@@ -562,7 +563,7 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
                 R.string.smooth_volume_preview_pause else R.string.smooth_volume_cost
             RowStyle(ROW_ICONS[k], sub = if (cost) getString(volumeNote) else null, choices = choices[k],
                 help = help(k), area = SECTION_AREAS[section.first], art = ROW_ART[k],
-                dim = getString(R.string.glass_clear).takeIf { k == R.string.glass && currentWallpaper().startsWith("video:") },
+                dim = getString(R.string.glass_clear).takeIf { k == R.string.glass && isVideoWallpaperChoice(currentWallpaper()) },
                 // Without the adb permission, Home opens Plume is switched on in Android's Accessibility screen.
                 ext = k == R.string.home_button && !homeServiceOn() && checkSelfPermission(WRITE_SECURE) != PackageManager.PERMISSION_GRANTED)
         }

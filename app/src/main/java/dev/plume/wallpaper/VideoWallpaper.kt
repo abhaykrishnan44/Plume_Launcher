@@ -15,18 +15,27 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
 
 /** Videos stay in Plume's wallpaper folder; no player runs after the home screen stops. */
-internal class VideoWallpaper(private val surface: SurfaceView, private val onFrame: () -> Unit, private val onError: () -> Unit) : SurfaceHolder.Callback {
+internal class VideoWallpaper(
+    private val surface: SurfaceView,
+    private val onFrame: () -> Unit,
+    private val onError: () -> Unit,
+    private val onComplete: () -> Unit = {},
+) : SurfaceHolder.Callback {
     private var player: MediaPlayer? = null
     private var file: File? = null
     private var active = false
     private var ready = false
     private var rendered = false // the player has shown a frame of the current file
+    private var loop = true
 
     init { surface.holder.addCallback(this) }
 
-    fun show(file: File, play: Boolean) {
+    fun show(file: File, play: Boolean, loop: Boolean = true) {
+        val same = this.file == file && this.loop == loop
+        this.loop = loop
         if (this.file != file) { release(); this.file = file }
-        else if (play && rendered) onFrame() // same video, already on screen: the caller covered it with the picture again
+        else if (!same) { player?.isLooping = loop }
+        if (same && play && rendered) onFrame() // same video, already on screen: the caller covered it with the picture again
         active = play
         surface.visibility = android.view.View.VISIBLE
         if (ready && active) start()
@@ -57,7 +66,8 @@ internal class VideoWallpaper(private val surface: SurfaceView, private val onFr
         if (player != null) return
         try {
             player = MediaPlayer().also { p ->
-                p.setOnPreparedListener { it.isLooping = true; it.setVolume(0f, 0f); it.start() }
+                p.setOnPreparedListener { it.isLooping = loop; it.setVolume(0f, 0f); it.start() }
+                p.setOnCompletionListener { if (!loop) onComplete() }
                 p.setOnInfoListener { _, what, _ ->
                     if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { rendered = true; onFrame() }
                     false

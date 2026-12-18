@@ -39,7 +39,13 @@ import dev.plume.wallpaper.mediaPhotoThumb
 import dev.plume.wallpaper.packDir
 import dev.plume.wallpaper.photoKey
 import dev.plume.wallpaper.savedPhotoSelection
-import dev.plume.wallpaper.videoPoster
+import dev.plume.wallpaper.videoThumb
+import dev.plume.wallpaper.remoteVideoThumb
+import dev.plume.wallpaper.isVthumbBlocked
+import dev.plume.wallpaper.remoteThumbIo
+import dev.plume.wallpaper.videoScenes
+import dev.plume.wallpaper.AERIAL_AUTO_CHOICE
+import dev.plume.wallpaper.aerialAutoFile
 import dev.plume.wallpaper.wallpaperDir
 import java.io.File
 import dev.plume.MainActivity.Companion.AREA_ALL
@@ -350,14 +356,17 @@ internal fun MainActivity.wallpaperThumb(choice: String, forDark: Boolean, big: 
         setColorFilter(look.ink(.4f))
     }
     // Fixed pictures keep their small copy, so a grid opened again shows them at once; Bing, shows and folders change.
-    val key = "$choice|$big".takeIf { listOf("pack:", "file:", "video:", "photo:").any { choice.startsWith(it) } }
+    val key = "$choice|$big".takeIf { listOf("pack:", "file:", "video:", "vscene:", "photo:").any { choice.startsWith(it) } }
     val cached = key?.let { thumbCache.get(it) }
+    if (choice.startsWith("vscene:") && isVthumbBlocked(this@wallpaperThumb, choice.removePrefix("vscene:"))) return@apply
+    val exec = if (choice.startsWith("vscene:")) remoteThumbIo else io
     if (cached != null) {
         scaleType = ImageView.ScaleType.CENTER_CROP
         setPadding(0, 0, 0, 0)
         clearColorFilter()
         setImageBitmap(cached)
-    } else if (!choice.startsWith("plain:")) io.execute {
+    } else if (!choice.startsWith("plain:")) exec.execute {
+        if (isDestroyed) return@execute
         val bmp = key?.let { thumbCache.get(it) } ?: try {
             // 1920 px wide comes out 120 for a row, 480 for the hero card
             val small = BitmapFactory.Options().apply { inSampleSize = if (big) 4 else 16 }
@@ -366,10 +375,13 @@ internal fun MainActivity.wallpaperThumb(choice: String, forDark: Boolean, big: 
                 choice == ShowsWall.CHOICE -> BitmapFactory.decodeFile(ShowsWall.file(this@wallpaperThumb).path, small)
                 choice.startsWith("file:") -> BitmapFactory.decodeFile(File(wallpaperDir(), choice.removePrefix("file:")).path, small)
                 choice.startsWith("pack:") -> BitmapFactory.decodeFile(File(packDir(), choice.removePrefix("pack:")).path, small)
-                choice.startsWith("video:") -> File(wallpaperDir(), choice.removePrefix("video:")).takeIf { it.isFile }?.let { videoPoster(it) }?.let { p ->
-                    val w = if (big) 480 else 160
-                    Bitmap.createScaledBitmap(p, w, maxOf(1, w * p.height / p.width), true).also { if (it !== p) p.recycle() }
+                choice.startsWith("video:") -> File(wallpaperDir(), choice.removePrefix("video:")).takeIf { it.isFile }?.let { videoThumb(it) }
+                choice.startsWith("vscene:") -> {
+                    val fileName = choice.removePrefix("vscene:")
+                    if (isVthumbBlocked(this@wallpaperThumb, fileName)) null
+                    else videoScenes(this@wallpaperThumb).firstOrNull { it.file == fileName }?.let { remoteVideoThumb(it) }
                 }
+                choice == AERIAL_AUTO_CHOICE -> aerialAutoFile()?.let { videoThumb(it) }
                 choice.startsWith("photo:") -> choice.substringAfter(':').toLongOrNull()?.let { mediaPhotoThumb(it, big) }
                 choice.startsWith("folder:") -> {
                     val ids = folderPhotos(contentResolver, choice)

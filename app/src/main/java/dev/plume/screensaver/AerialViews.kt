@@ -4,23 +4,22 @@ import android.content.Context
 import android.media.MediaPlayer
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import dev.plume.wallpaper.videoScenes
+import dev.plume.wallpaper.availableVideoScenes
 import java.io.File
 
 /**
- * The Aerial Views screensaver: Apple's aerial scenes, from the same list and the same downloaded files as the
- * video wallpaper (Plume's wallpaper folder), so a scene is downloaded once and serves both. The dream never
- * downloads; it plays the scenes already on disk. Scene list adapted from the Aerial Views project (GPL-3.0).
+ * The Aerial Views screensaver: all aerial scenes (Apple Aerial, Amazon Fire TV, NASA Earth), from the same list
+ * and the same downloaded files as the video wallpaper (Plume's wallpaper folder), so a scene is downloaded once
+ * and serves both. The dream never downloads; it plays the scenes already on disk.
  */
 internal const val AERIAL_SCREENSAVER = "aerial"
-internal const val APPLE_AERIAL = "Apple Aerial"
 
-internal fun aerialScenes(c: Context) = videoScenes(c).filter { it.source == APPLE_AERIAL }
+internal fun aerialScenes(c: Context) = availableVideoScenes(c)
 
-/** The Apple scenes already downloaded, for the wallpaper or for the screensaver. */
+/** All catalog scenes already downloaded, for the wallpaper or for the screensaver. */
 internal fun aerialFiles(c: Context): List<File> {
     val dir = c.getExternalFilesDir("wallpapers") ?: return emptyList()
-    return aerialScenes(c).map { File(dir, it.file) }.filter { it.isFile }
+    return aerialScenes(c).map { File(dir, it.file) }.filter { it.isFile && it.length() > 0 }
 }
 
 /** Plays the downloaded scenes one after another in shuffled order; ◀ ▶ skip. 1080p at most (see validVideo). */

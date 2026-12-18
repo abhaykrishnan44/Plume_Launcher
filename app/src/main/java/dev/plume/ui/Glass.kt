@@ -171,7 +171,7 @@ internal enum class Backdrop {
     companion object {
         fun of(choice: String) = when {
             choice.startsWith("plain:") -> PLAIN
-            choice.startsWith("video:") -> VIDEO
+            dev.plume.wallpaper.isVideoWallpaperChoice(choice) -> VIDEO
             else -> PICTURE
         }
     }

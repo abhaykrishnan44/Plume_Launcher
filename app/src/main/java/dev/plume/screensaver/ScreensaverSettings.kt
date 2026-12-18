@@ -8,6 +8,8 @@ import android.view.View
 import dev.plume.GalleryDream
 import dev.plume.GalleryPreview
 import dev.plume.MainActivity
+import dev.plume.wallpaper.Tile
+import dev.plume.wallpaper.wallGrid
 import dev.plume.MainActivity.Companion.CHOSEN
 import dev.plume.MainActivity.Companion.WRITE_SECURE
 import dev.plume.PAINTINGS_MB
@@ -104,20 +106,27 @@ internal fun MainActivity.pickAerialScenes(focus: Int = 0) {
 }
 
 /** One kind of Apple scene for the screensaver: OK downloads a scene, or offers to remove one that is on the TV. */
-internal fun MainActivity.pickAerialKind(kind: String, scenes: List<VideoScene>, focus: Int = 0, back: () -> Unit) {
+internal fun MainActivity.pickAerialKind(kind: String, scenes: List<VideoScene>, focusOn: String? = null, back: () -> Unit) {
     val dir = wallpaperDir() ?: return
-    showPage(kind, scenes.mapIndexed { i, scene ->
+    val tiles = scenes.map { scene ->
         val file = File(dir, scene.file)
-        val value = when {
+        val detail = when {
             aerialDownload == scene.file -> getString(R.string.downloading)
             file.isFile -> "${file.length() / (1024 * 1024)} MB"
-            else -> ""
+            else -> null
         }
-        page(scene.name, value) {
-            if (file.isFile) removeAerialScene(scene, file) { pickAerialKind(kind, scenes, i, back) }
-            else downloadAerialScene(scene, file) { pickAerialKind(kind, scenes, i, back) }
+        if (file.isFile) {
+            Tile(scene.name, "video:${file.name}", downloaded = true, detail = detail) {
+                removeAerialScene(scene, file) { pickAerialKind(kind, scenes, scene.name, back) }
+            }
+        } else {
+            Tile(scene.name, "vscene:${scene.file}", detail = detail) {
+                downloadAerialScene(scene, file) { pickAerialKind(kind, scenes, scene.name, back) }
+            }
         }
-    }, focus, crumb = getString(R.string.aerial_views)) { back() }
+    }
+    wallGrid(kind, listOf(null to tiles), dark, "", focusOn,
+        columns = 3, tileHeight = 62, crumb = getString(R.string.aerial_views)) { back() }
 }
 
 internal fun MainActivity.removeAerialScene(scene: VideoScene, file: File, back: () -> Unit) {

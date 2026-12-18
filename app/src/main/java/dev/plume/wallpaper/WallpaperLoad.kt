@@ -171,6 +171,7 @@ internal fun MainActivity.applyGlass() {
 internal fun MainActivity.wallpaperName(choice: String) = when {
     choice == Bing.CHOICE -> getString(R.string.bing_daily)
     choice == ShowsWall.CHOICE -> getString(R.string.shows_wallpaper)
+    choice == AERIAL_AUTO_CHOICE -> getString(R.string.aerial_views)
     choice.startsWith("video:") -> videoScenes(this).firstOrNull { "video:${it.file}" == choice }?.name
         ?: choice.removePrefix("video:").substringBeforeLast('.')
     choice.startsWith("folder:") -> getString(R.string.folder_name, choice.substringAfter(':').substringAfter(':'))
@@ -221,12 +222,18 @@ internal fun MainActivity.loadWallpaper(decodedUpload: Bitmap? = null) {
     }
     val view = findViewById<ImageView>(R.id.wallpaper)
     if (resumed && choice == Bing.CHOICE) Bing.refresh(applicationContext, prefs)
-    val video = choice.startsWith("video:")
+    val aerialAuto = choice == AERIAL_AUTO_CHOICE
+    val videoFile = when {
+        choice.startsWith("video:") -> File(wallpaperDir(), choice.removePrefix("video:"))
+        aerialAuto -> aerialAutoFile()
+        else -> null
+    }
+    val video = videoFile != null
     val slideshow = choice.startsWith("folder:")
     val load = ++wallpaperLoad
     view.alpha = 1f
     if (!video) videoWallpaper.clear()
-    if (choice.startsWith("plain:")) { // the root's ground colour shows through
+    if (choice.startsWith("plain:") || (aerialAuto && videoFile == null)) { // the root's ground colour shows through
         retainedWallpaper = null
         photoWallpaper.clear()
         view.setImageDrawable(null)
@@ -269,7 +276,7 @@ internal fun MainActivity.loadWallpaper(decodedUpload: Bitmap? = null) {
     io.execute {
         val photo = if (slideshow) runCatching { folderPhoto(choice) }.getOrNull() else null
         fun decode(uhd: Boolean) = when {
-            video -> videoPoster(File(wallpaperDir(), choice.removePrefix("video:")))
+            video -> videoPoster(videoFile!!)
             slideshow -> photo?.let { decodeMediaPhoto(it, uhd) }
             else -> decodeWallpaper(choice, uhd)
         }
@@ -337,13 +344,14 @@ internal fun MainActivity.loadWallpaper(decodedUpload: Bitmap? = null) {
                 }
             }
             if (video && thumb != null) io.execute {
-                val frames = videoFrames(File(wallpaperDir(), choice.removePrefix("video:")), thumb.width, thumb.height)
+                val frames = videoFrames(videoFile!!, thumb.width, thumb.height)
                 if (frames.isNotEmpty()) ui.post { if (load == wallpaperLoad) { wpFrames = frames; fitInk() } }
             }
+            val loopVideo = !aerialAuto || aerialCycleMinutes() != 0 || aerialAutoCandidates().size <= 1
             val duration = (800 * Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)).toInt()
             if (old == null || shown == null || duration <= 0) {
                 showWallpaper()
-                if (video) videoWallpaper.show(File(wallpaperDir(), choice.removePrefix("video:")), resumed)
+                if (video) videoWallpaper.show(videoFile!!, resumed, loopVideo)
                 return@post
             }
             // Soft change from one photo to the next; then drop the old one so only one stays in memory.
@@ -366,9 +374,60 @@ internal fun MainActivity.loadWallpaper(decodedUpload: Bitmap? = null) {
                     }
                 }
             }, duration.toLong())
-            if (video) videoWallpaper.show(File(wallpaperDir(), choice.removePrefix("video:")), resumed)
+            if (video) videoWallpaper.show(videoFile!!, resumed, loopVideo)
         }
     }
+}
+
+internal const val AERIAL_AUTO_CHOICE = "aerial_auto"
+
+internal fun isVideoWallpaperChoice(choice: String): Boolean =
+    choice.startsWith("video:") || choice == AERIAL_AUTO_CHOICE
+internal val AERIAL_CYCLE_MINUTES = linkedMapOf(
+    0 to R.string.aerial_auto_full_video,
+    1 to R.string.every_1,
+    5 to R.string.every_5,
+    15 to R.string.every_15,
+    30 to R.string.every_30,
+    60 to R.string.every_60,
+)
+
+internal fun MainActivity.downloadedAerialFiles(): List<File> =
+    wallpaperDir()?.listFiles { f -> f.isFile && f.extension.equals("mp4", true) && f.length() > 0 }
+        ?.sortedBy { it.name } ?: emptyList()
+
+internal fun MainActivity.aerialAutoSelection(): Set<String> =
+    prefs.getStringSet("wp_aerial_selected", emptySet()) ?: emptySet()
+
+internal fun MainActivity.aerialAutoCandidates(): List<File> {
+    val all = downloadedAerialFiles()
+    val selected = aerialAutoSelection()
+    if (selected.isEmpty()) return all
+    return all.filter { it.name in selected }.ifEmpty { all }
+}
+
+internal fun MainActivity.aerialCycleMinutes(): Int =
+    prefs.getInt("wp_aerial_every", 0).takeIf { it in AERIAL_CYCLE_MINUTES } ?: 0
+
+internal fun MainActivity.aerialAutoFile(): File? {
+    val candidates = aerialAutoCandidates()
+    if (candidates.isEmpty()) return null
+    val current = prefs.getString("wp_aerial_current", null)
+    val match = candidates.firstOrNull { it.name == current }
+    if (match != null) return match
+    val picked = candidates.first()
+    prefs.edit().putString("wp_aerial_current", picked.name).putLong("wp_aerial_at", System.currentTimeMillis()).apply()
+    return picked
+}
+
+internal fun MainActivity.nextAerialVideo() {
+    val candidates = aerialAutoCandidates()
+    if (candidates.isEmpty()) return
+    val current = prefs.getString("wp_aerial_current", null)
+    val pool = if (candidates.size > 1) candidates.filter { it.name != current } else candidates
+    val next = pool.random()
+    prefs.edit().putString("wp_aerial_current", next.name).putLong("wp_aerial_at", System.currentTimeMillis()).apply()
+    loadWallpaper()
 }
 
 internal fun MainActivity.scheduleFolderRetry() {
@@ -408,6 +467,328 @@ internal fun MainActivity.videoPoster(video: File): Bitmap? {
         null
     } finally {
         r.release()
+    }
+}
+
+private const val VTHUMB_PREFS = "vthumb_meta"
+private const val VTHUMB_BLOCKED_KEY = "blocked"
+private const val VTHUMB_FAIL_PREFIX = "fails_"
+private const val VTHUMB_MAX_FAILURES = 5
+private const val VTHUMB_MAX_W = 240
+private const val VTHUMB_MAX_H = 135
+private const val VTHUMB_WEBP_QUALITY = 45
+
+private val vthumbLock = Any()
+private var cachedBlockedVthumbs: Set<String>? = null
+private val remoteThumbLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+private fun vthumbPrefs(context: android.content.Context) =
+    context.getSharedPreferences(VTHUMB_PREFS, android.content.Context.MODE_PRIVATE)
+
+internal fun blockedVthumbs(context: android.content.Context): Set<String> = synchronized(vthumbLock) {
+    cachedBlockedVthumbs?.let { return it }
+    val set = vthumbPrefs(context).getStringSet(VTHUMB_BLOCKED_KEY, emptySet()).orEmpty().toSet()
+    cachedBlockedVthumbs = set
+    set
+}
+
+internal fun isVthumbBlocked(context: android.content.Context, file: String): Boolean =
+    file in blockedVthumbs(context)
+
+private fun clearVthumbFailure(context: android.content.Context, file: String) {
+    val p = vthumbPrefs(context)
+    val key = VTHUMB_FAIL_PREFIX + file
+    if (p.contains(key)) p.edit().remove(key).apply()
+}
+
+private fun recordVthumbFailure(context: android.content.Context, file: String) {
+    synchronized(vthumbLock) {
+        val p = vthumbPrefs(context)
+        val blocked = p.getStringSet(VTHUMB_BLOCKED_KEY, emptySet()).orEmpty().toMutableSet()
+        if (file in blocked) return
+        val key = VTHUMB_FAIL_PREFIX + file
+        val count = p.getInt(key, 0) + 1
+        val edit = p.edit()
+        if (count > VTHUMB_MAX_FAILURES) {
+            blocked.add(file)
+            edit.putStringSet(VTHUMB_BLOCKED_KEY, blocked).remove(key)
+            cachedBlockedVthumbs = blocked.toSet()
+            val dir = File(context.filesDir, "video-thumbs")
+            File(dir, "$file.webp").delete()
+            File(dir, "$file.jpg").delete()
+            File(dir, "$file.webp.tmp").delete()
+        } else {
+            edit.putInt(key, count)
+        }
+        edit.apply()
+    }
+}
+
+/** Catalog scenes excluding permanently unavailable ones (> 5 thumbnail failures), unless already downloaded on disk. */
+internal fun availableVideoScenes(context: android.content.Context): List<VideoScene> {
+    val blocked = blockedVthumbs(context)
+    val all = videoScenes(context)
+    if (blocked.isEmpty()) return all
+    val dir = context.getExternalFilesDir("wallpapers")
+    return all.filter { it.file !in blocked || (dir != null && File(dir, it.file).isFile) }
+}
+
+private fun webpFormat(): Bitmap.CompressFormat =
+    if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY
+    else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
+
+private fun decodeThumb565(file: File): Bitmap? {
+    if (!file.isFile || file.length() <= 0L) return null
+    return try {
+        val opts = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        BitmapFactory.decodeFile(file.path, opts)
+    } catch (_: Exception) {
+        null
+    } catch (_: OutOfMemoryError) {
+        null
+    }
+}
+
+private fun shrinkToThumb(src: Bitmap): Bitmap {
+    val scaled = if (src.width > VTHUMB_MAX_W) {
+        val targetH = maxOf(1, src.height * VTHUMB_MAX_W / src.width)
+        Bitmap.createScaledBitmap(src, VTHUMB_MAX_W, targetH, true).also { if (it !== src) src.recycle() }
+    } else {
+        src
+    }
+    if (scaled.config == Bitmap.Config.RGB_565) return scaled
+    return try {
+        scaled.copy(Bitmap.Config.RGB_565, false)?.also { if (it !== scaled) scaled.recycle() } ?: scaled
+    } catch (_: Exception) {
+        scaled
+    } catch (_: OutOfMemoryError) {
+        scaled
+    }
+}
+
+private fun writeCompressedThumb(bmp: Bitmap, dest: File): Boolean {
+    val tmp = File(dest.parentFile, "${dest.name}.tmp")
+    return try {
+        tmp.outputStream().use { bmp.compress(webpFormat(), VTHUMB_WEBP_QUALITY, it) }
+        if (tmp.isFile && tmp.length() > 0L) {
+            if (dest.exists()) dest.delete()
+            tmp.renameTo(dest)
+        } else {
+            tmp.delete()
+            false
+        }
+    } catch (_: Exception) {
+        tmp.delete()
+        false
+    }
+}
+
+/** Reads a cached thumbnail without touching the network; migrates legacy .jpg to compressed .webp once. */
+private fun readCachedVideoThumb(dir: File, fileName: String): Bitmap? {
+    val webp = File(dir, "$fileName.webp")
+    if (webp.isFile && webp.length() > 0L) return decodeThumb565(webp)
+    val legacyJpg = File(dir, "$fileName.jpg")
+    if (legacyJpg.isFile && legacyJpg.length() > 0L) {
+        val decoded = decodeThumb565(legacyJpg) ?: return null
+        val shrunk = shrinkToThumb(decoded)
+        if (writeCompressedThumb(shrunk, webp)) {
+            legacyJpg.delete()
+        }
+        return shrunk
+    }
+    return null
+}
+
+/** Permanent directory for cached video thumbnails (both downloaded and remote Aerial Views). */
+internal fun MainActivity.videoThumbDir(): File = File(filesDir, "video-thumbs").also { it.mkdirs() }
+
+internal val remoteThumbIo by lazy { java.util.concurrent.Executors.newFixedThreadPool(2) }
+
+private fun isMostlyBlack(b: Bitmap): Boolean {
+    val px = IntArray(b.width * b.height)
+    b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+    var sum = 0L
+    val step = maxOf(1, px.size / 64)
+    var count = 0
+    var i = 0
+    while (i < px.size) {
+        val c = px[i]
+        sum += maxOf((c shr 16) and 0xff, (c shr 8) and 0xff, c and 0xff)
+        count++
+        i += step
+    }
+    return count > 0 && (sum / count) < 12
+}
+
+private fun extractMidFrame(r: android.media.MediaMetadataRetriever): Bitmap? {
+    val durMs = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+    val firstUs = if (durMs > 8_000L) 4_000_000L else (durMs * 500L).coerceAtLeast(1_000_000L)
+    val at = android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+    fun grab(us: Long) = if (Build.VERSION.SDK_INT >= 27) r.getScaledFrameAtTime(us, at, VTHUMB_MAX_W, VTHUMB_MAX_H)
+    else r.getFrameAtTime(us, at)?.let { f ->
+        if (f.width <= VTHUMB_MAX_W) f else Bitmap.createScaledBitmap(f, VTHUMB_MAX_W, maxOf(1, f.height * VTHUMB_MAX_W / f.width), true).also { f.recycle() }
+    }
+    var frame = grab(firstUs)
+    if (frame != null && isMostlyBlack(frame) && durMs > 2_000L) {
+        val alt = grab(durMs * 500L)
+        if (alt != null && !isMostlyBlack(alt)) {
+            frame.recycle()
+            frame = alt
+        } else {
+            alt?.recycle()
+        }
+    }
+    return frame
+}
+
+/** Mid-video thumbnail for pickers (avoids black fade-in frames at t=0), compressed and saved permanently in filesDir. */
+internal fun MainActivity.videoThumb(video: File): Bitmap? {
+    val dir = videoThumbDir()
+    val webp = File(dir, "${video.name}.webp")
+    if (webp.isFile && webp.length() > 0L) return decodeThumb565(webp)
+    readCachedVideoThumb(dir, video.name)?.let { return it }
+    val lock = remoteThumbLocks.getOrPut(video.name) { Any() }
+    return synchronized(lock) {
+        if (webp.isFile && webp.length() > 0L) return@synchronized decodeThumb565(webp)
+        readCachedVideoThumb(dir, video.name)?.let { return@synchronized it }
+        val r = android.media.MediaMetadataRetriever()
+        try {
+            r.setDataSource(video.path)
+            extractMidFrame(r)?.let { f ->
+                val shrunk = shrinkToThumb(f)
+                writeCompressedThumb(shrunk, webp)
+                shrunk
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { r.release() } catch (_: Exception) {}
+        }
+    }
+}
+
+/** Fetches a single preview frame from a remote video URL once using HTTP range requests, compresses & caches permanently. */
+internal fun MainActivity.remoteVideoThumb(scene: VideoScene): Bitmap? {
+    val local = wallpaperDir()?.let { File(it, scene.file) }
+    if (local != null && local.isFile && local.length() > 0) return videoThumb(local)
+    if (isVthumbBlocked(this, scene.file)) return null
+    val dir = videoThumbDir()
+    val webp = File(dir, "${scene.file}.webp")
+    if (webp.isFile && webp.length() > 0L) return decodeThumb565(webp)
+    readCachedVideoThumb(dir, scene.file)?.let {
+        clearVthumbFailure(this, scene.file)
+        return it
+    }
+    val lock = remoteThumbLocks.getOrPut(scene.file) { Any() }
+    return synchronized(lock) {
+        if (isVthumbBlocked(this, scene.file)) return@synchronized null
+        if (webp.isFile && webp.length() > 0L) return@synchronized decodeThumb565(webp)
+        readCachedVideoThumb(dir, scene.file)?.let {
+            clearVthumbFailure(this, scene.file)
+            return@synchronized it
+        }
+        val ds = HttpRangeDataSource(scene.url)
+        val r = android.media.MediaMetadataRetriever()
+        try {
+            r.setDataSource(ds)
+            val frame = extractMidFrame(r)
+            if (frame == null) {
+                if (!isDestroyed) recordVthumbFailure(this, scene.file)
+                null
+            } else {
+                val shrunk = shrinkToThumb(frame)
+                writeCompressedThumb(shrunk, webp)
+                clearVthumbFailure(this, scene.file)
+                shrunk
+            }
+        } catch (_: Exception) {
+            if (!isDestroyed) recordVthumbFailure(this, scene.file)
+            null
+        } finally {
+            try { r.release() } catch (_: Exception) {}
+            try { ds.close() } catch (_: Exception) {}
+        }
+    }
+}
+
+/** Lightweight buffered HTTP Range MediaDataSource so MediaMetadataRetriever reads only headers + 1 keyframe. */
+private class HttpRangeDataSource(private val url: String) : android.media.MediaDataSource() {
+    private val chunkSize = 256 * 1024
+    private var totalLength = -1L
+    private var bufStart = -1L
+    private var bufData = ByteArray(0)
+    private var closed = false
+
+    override fun getSize(): Long {
+        if (closed) return -1L
+        if (totalLength >= 0L) return totalLength
+        var conn: java.net.HttpURLConnection? = null
+        return try {
+            conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                requestMethod = "HEAD"
+            }
+            if (conn.responseCode in 200..299 && conn.contentLengthLong > 0) {
+                totalLength = conn.contentLengthLong
+            }
+            totalLength
+        } catch (_: Exception) {
+            -1L
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+        if (closed || size <= 0) return 0
+        val len = getSize()
+        if (len <= 0 || position >= len) return -1
+        val want = minOf(size.toLong(), len - position).toInt()
+        var copied = 0
+        while (copied < want) {
+            val pos = position + copied
+            if (bufStart < 0 || pos < bufStart || pos >= bufStart + bufData.size) {
+                if (!fetchChunk(pos, len)) return if (copied > 0) copied else -1
+            }
+            val inBuf = (pos - bufStart).toInt()
+            val n = minOf(want - copied, bufData.size - inBuf)
+            if (n <= 0) break
+            System.arraycopy(bufData, inBuf, buffer, offset + copied, n)
+            copied += n
+        }
+        return copied
+    }
+
+    private fun fetchChunk(start: Long, len: Long): Boolean {
+        val end = minOf(len - 1, start + chunkSize - 1)
+        var conn: java.net.HttpURLConnection? = null
+        return try {
+            conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 10_000
+                setRequestProperty("Range", "bytes=$start-$end")
+            }
+            val code = conn.responseCode
+            if (code != 206 && code != 200) return false
+            val data = conn.inputStream.use { it.readBytes() }
+            if (data.isEmpty()) return false
+            bufStart = if (code == 200) 0L else start
+            bufData = data
+            true
+        } catch (_: Exception) {
+            false
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    override fun close() {
+        closed = true
+        bufData = ByteArray(0)
+        bufStart = -1L
     }
 }
 
