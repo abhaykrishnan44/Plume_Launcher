@@ -75,5 +75,5 @@ internal fun MainActivity.settleAppsRow(animate: Boolean) {
     val place = ShowRows.placement(homeCards.rowShow(), homeCards.watchList.isNotEmpty(), homeCards.rowDrops(), homeCards.rowOut)
     val y = if (place.hidden && homeCards.rowDrops()) dropSpan() else 0f
     layout.appsTitle?.let { it.rowSlide(y, it.alpha, animate) }
-    layout.appScroll?.let { it.rowSlide(y, 1f, animate) }
+    ((layout.appScroll?.parent as? android.widget.FrameLayout) ?: layout.appScroll)?.let { it.rowSlide(y, 1f, animate) }
 }

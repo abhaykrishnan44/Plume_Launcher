@@ -16,6 +16,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
@@ -64,7 +65,7 @@ internal fun appStep(at: Int, key: Int, count: Int, items: Items, perRow: Int = 
     val n = perRow.coerceAtLeast(1)
     return when (key) {
         KeyEvent.KEYCODE_DPAD_LEFT -> when {
-            items == Items.ROW -> if (at == 0) -1 else at - 1
+            items == Items.ROW -> if (at == 0) count - 1 else at - 1
             items == Items.GRID && at % n > 0 -> at - 1
             else -> -1
         }
@@ -153,7 +154,7 @@ internal fun swapChildren(row: ViewGroup, i: Int, j: Int) {
 
 class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private val scroll: View?) {
     private val appsNode = a.component(Component.APPS)
-    private val items = appsNode?.items ?: Items.ROW
+    internal val items = appsNode?.items ?: Items.ROW
     private val autoColumns = appsNode?.columns == AUTO_COLUMNS
     internal var columns = if (autoColumns) 1 else appsNode?.columns ?: 1 // auto: renderApps sets the real count
         private set
@@ -217,18 +218,14 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
     internal fun entry(): View? =
         lastApp?.takeIf { it.isAttachedToWindow && it.parent === host } ?: first()
 
-    /** Rule 1 inside the row: Left and Right step it; the row's first tile stays, its last wraps to the first. */
+    /** Rule 1 inside the row: Left and Right step it; both ends of a row wrap around. */
     internal fun step(v: View, key: Int): View? {
         val appRow = host ?: return null
         val at = appStep(appRow.indexOfChild(v), key, appRow.childCount, items, columns)
-        // Right on the last tile wraps here, as Classic has it. Left to the row's edge instead, a box would claim the
-        // key first: the geometry leaves this row out of its candidates, so from a last tile that lies under the top
-        // bar's right end the bar wins a Right the wrap owns.
-        if (items == Items.ROW && key == KeyEvent.KEYCODE_DPAD_RIGHT && at == 0) return first()
         return if (at < 0) null else appRow.getChildAt(at)
     }
 
-    /** §4.5's apps row: its scroller's content (less the focus-lift bleed) is the box, and its own edges stay on Left and Down. */
+    /** §4.5's apps row: its scroller's content (less the focus-lift bleed) is the box, and its own edges stay on Down. */
     internal fun stop() = Stop<View>(
         id = a.component(Component.APPS)?.name ?: APPS_ID,
         box = { contentBox(a.layout.appScroll)?.takeIf { appTileCount() > 0 } },
@@ -236,8 +233,6 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
         owns = { v -> v.parent === host },
         step = { v, key -> step(v, key) },
         edge = { v, key -> when (key) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> v // the first tile: focus stays
-            // No RIGHT arm: Right on the last tile wraps in [step], so rule 1 takes it before any box can.
             KeyEvent.KEYCODE_DPAD_DOWN -> v // no row below the apps (no cards): focus stays
             else -> null
         } },
@@ -303,12 +298,30 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
                 lines -> dp(iconSize!! + 2 * ICON_ROW_PAD)
                 else -> (dp(76) * rowScale()).toInt()
             }
-            // The row sits on the bottom of its space. A banner row is shorter, so lift it by half the difference: its
-            // centre stays where the card row's is, between the clock and Continue Watching. A taller row (Large,
-            // Largest) grows upward only, or it would cover Continue Watching's title.
+            // Keep the fixed dock around appScroll in sync with theme corner radius and row height.
             if (items == Items.ROW) layout.appScroll?.apply {
-                (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(-24) + maxOf(0, dp(76) - tileH) / 2
-                requestLayout()
+                val side = minOf(dp(10), maxOf(0, gap - dp(2)))
+                if (paddingLeft != side || paddingRight != side) {
+                    setPaddingRelative(side, dp(BLEED_TOP), side, dp(12))
+                }
+                val dock = parent as? FrameLayout
+                if (dock != null) {
+                    val corner = dp(maxOf(16, look.shape.tileRadius + 6)).toFloat()
+                    if (dock.background == null || dock.getTag(R.id.appRow) != corner) {
+                        dock.setTag(R.id.appRow, corner)
+                        dock.background = GradientDrawable().apply {
+                            cornerRadius = corner
+                            setColor(0xE614161B.toInt())
+                            setStroke(dp(1), 0x26FFFFFF)
+                        }
+                    }
+                    val targetBottom = dp(-14) + maxOf(0, dp(76) - tileH) / 2
+                    val lp = dock.layoutParams as LinearLayout.LayoutParams
+                    if (lp.bottomMargin != targetBottom) {
+                        lp.bottomMargin = targetBottom
+                        dock.requestLayout()
+                    }
+                }
             }
             val lastTag = lastApp?.tag as? String // the rebuilt row remembers the same app, even when focus is elsewhere
             appRow.removeAllViews()
@@ -476,8 +489,8 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
                         val t = appRow.getChildAt(i)
                         row.addView(fittingLabel(t.contentDescription.toString(), look.type.tileLabelSize.toFloat(), look).apply {
                             gravity = Gravity.CENTER
-                            alpha = if (dark) 0.85f else 1f
-                            ink(this, appsInk)
+                            alpha = if (items == Items.ROW || dark) 0.9f else 1f
+                            ink(this, if (items == Items.ROW) Color.WHITE else appsInk)
                         }, LinearLayout.LayoutParams(t.layoutParams as LinearLayout.LayoutParams).apply { height = MATCH_PARENT })
                     }
                 }

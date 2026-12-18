@@ -200,10 +200,18 @@ internal fun MainActivity.startApp(intent: Intent, from: View?) {
 }
 
 /**
+ * Returns [base] unchanged unless the app was removed from Recent apps after its last launch; in that case
+ * sets [Intent.FLAG_ACTIVITY_CLEAR_TASK] so Android starts a fresh root task instead of resuming stale state.
+ */
+internal fun launchIntent(base: Intent, clearedAfterLastLaunch: Boolean): Intent =
+    if (clearedAfterLastLaunch) Intent(base).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK) else base
+
+/**
  * Opens an app from a tile or a list: the usage is counted, an HDMI port goes to the input player, and
  * anything else starts as [startApp] does.
  */
 internal fun MainActivity.launch(app: App) {
+    val cleared = prefs.getLong("r_${app.pkg}", 0L) > prefs.getLong("t_${app.pkg}", 0L)
     prefs.edit().putInt("n_" + app.pkg, prefs.getInt("n_" + app.pkg, 0) + 1).putLong("t_" + app.pkg, System.currentTimeMillis()).apply()
     if (prefs.getString("sort", "manual") == "usage") appsDirty = true
     val from = currentFocus?.takeIf { it.tag == app.pkg } // the tile that was pressed, not one a remote key opened it from
@@ -211,9 +219,10 @@ internal fun MainActivity.launch(app: App) {
         if (app.pkg.startsWith(HDMI)) {
             Remap.openInput(this, app.pkg.removePrefix(HDMI))
             returnKey = focusKey(from)
-        } else startApp(app.launch, from)
+        } else startApp(launchIntent(app.launch, cleared), from)
     } catch (e: Exception) {
-        (packageManager.getLeanbackLaunchIntentForPackage(app.pkg) ?: packageManager.getLaunchIntentForPackage(app.pkg))?.let { startApp(it, from) }
+        (packageManager.getLeanbackLaunchIntentForPackage(app.pkg) ?: packageManager.getLaunchIntentForPackage(app.pkg))
+            ?.let { startApp(launchIntent(it, cleared), from) }
     }
 }
 

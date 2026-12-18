@@ -1,11 +1,5 @@
 package dev.plume
 
-import dev.plume.update.whatsNewCard
-import dev.plume.update.checkUpdate
-import dev.plume.update.notesUnseen
-import dev.plume.update.updateBadge
-import dev.plume.update.installStatus
-import dev.plume.update.installerClosed
 import dev.plume.screensaver.downloadPaintings
 import dev.plume.screensaver.galleryOn
 import dev.plume.screensaver.photoScreensaver
@@ -300,6 +294,7 @@ class MainActivity : Activity() {
             return
         }
         ready = true
+        dev.plume.home.AppRowOverlay.attach(this)
         setContentView(R.layout.activity_main)
         // Focus and scroll saved across a recreate (§2.6): strings and ints only, applied once attached.
         state?.getString("home_ref_group")?.let { group ->
@@ -455,8 +450,6 @@ class MainActivity : Activity() {
             // Fresh install: walk through making Home land on Plume, the one step that has to happen by hand.
             prefs.edit().putBoolean("setup_shown", true).apply()
             ui.post { startHomeSetup() }
-        } else if (notesUnseen()) {
-            ui.post { whatsNewCard() } // after an update; the self-updater reopens Plume, so it's seen right away
         }
 
         try {
@@ -489,6 +482,7 @@ class MainActivity : Activity() {
         resumed = true
         isl.start()
         CueOverlay.home(true)
+        dev.plume.home.AppRowOverlay.close()
         // Back from the TV's overlay screen without allowing it: the switch goes off, and says why. Some TVs (Hisense,
         // Android 12) list an app that was never asked as Allowed while Android still refuses it, so the toast says
         // how to get past that.
@@ -536,10 +530,8 @@ class MainActivity : Activity() {
         updateFeatured()
         // Gallery chosen but its paintings missing (updated from a version that bundled them): fetch them.
         if (galleryOn() && photoScreensaver() == null && !aerialScreensaverOn() && !paintingsReady(this)) downloadPaintings {}
-        checkUpdate(force = false)
         Bing.onChanged = bingChanged
         Bing.refresh(applicationContext, prefs)
-        ui.post { updateBadge() } // after layout, so the icon has its size
         if (allAppsRequested) {
             if (intent.action == Intent.ACTION_ALL_APPS) intent.action = null
             intent.removeExtra(Remap.OPEN_ALL_APPS) // consume only after initialization and any theme recreation
@@ -565,9 +557,8 @@ class MainActivity : Activity() {
         else toast(getString(R.string.photos_permission), long = true)
     }
 
-    @Deprecated("Only used for the default-home role request and the TV's own installer")
+    @Deprecated("Only used for the default-home role request")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
-        if (code == INSTALL_REQUEST) installerClosed()
         if (code == ROLE_REQUEST && settingsScrim.visibility == View.VISIBLE) renderSettings(R.string.default_launcher)
         if (code == ROLE_REQUEST && setupStep == 1) {
             setupStep = 0
@@ -609,6 +600,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        dev.plume.home.AppRowOverlay.detach(this)
         cueAdbDialog?.dismiss()
         cancelCueAdb()
         unregisterReceiver(unlockReceiver)
@@ -655,11 +647,11 @@ class MainActivity : Activity() {
     /** Home pressed while already home: close whatever is open and go back to the start of the apps row. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        dev.plume.home.AppRowOverlay.close()
         setIntent(intent) // keep requests received before unlock or a theme recreation
         if (!ready) return
         // Home pressed in Android's settings means home, not settings; the screensaver's end comes in as Home too.
         if (intent.hasCategory(Intent.CATEGORY_HOME) && !prefs.getBoolean("return_dream", false)) prefs.edit().remove("return_settings").apply()
-        if (intent.action == UPDATE_STATUS) return installStatus(intent)
         if (allAppsIntent(intent) || intent.getBooleanExtra(Remap.OPEN_RECENT_APPS, false)) return // onResume handles new and existing activities
         if (fakeSetup(intent)) return
         if (homeTest != 0 && intent.hasCategory(Intent.CATEGORY_HOME)) { // the Home press reached us: setup works
@@ -1304,18 +1296,7 @@ class MainActivity : Activity() {
 
     @Volatile internal var downloading = false
 
-    // ---------- updates (GitHub releases) ----------
-    // Checked once a day from the home screen; a new version is announced once, then waits in settings.
-    // The APK goes to a file in the cache, then into an install session. TVs without the confirm box open that file in
-    // their own installer (see ApkProvider). The file is deleted when an update fails or is cancelled, and by the new
-    // version when it starts (see Updated).
-
-    @Volatile internal var checking = false
-    @Volatile internal var updating = false
-
     internal var transferringSettings = false
-
-    internal val badge by lazy { GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(BADGE) } }
 
     // ---------- weather (under the date) ----------
     // Location comes from the public IP (ipwho.is): a TV has no GPS and Android TV no location service.
@@ -1393,7 +1374,6 @@ class MainActivity : Activity() {
         const val TV_LISTINGS = "android.permission.READ_TV_LISTINGS"
         const val WRITE_SECURE = "android.permission.WRITE_SECURE_SETTINGS"
         const val ROLE_REQUEST = 2
-        const val INSTALL_REQUEST = 4
         val ROW_ALIGN = linkedMapOf( // setting -> its name, and the row's gravity in the scroller
             "left" to (R.string.align_left to Gravity.START),
             "centre" to (R.string.align_centre to Gravity.CENTER_HORIZONTAL),
@@ -1433,7 +1413,6 @@ class MainActivity : Activity() {
             R.string.isl_music to R.drawable.ic_music_note, R.string.isl_idle to R.drawable.ms_schedule, R.string.isl_alerts to R.drawable.ms_badge,
             R.string.isl_privacy to R.drawable.ms_visibility_off, R.string.isl_alert_apps to R.drawable.ms_checklist, R.string.isl_sports to R.drawable.ms_public,
             R.string.isl_games to R.drawable.ms_play_circle, R.string.isl_wx_rain_row to R.drawable.ms_water,
-            R.string.isl_update_row to R.drawable.ms_system_update,
         )
         val SECTION_ICONS = mapOf(
             R.string.section_style to R.drawable.ms_palette, R.string.section_clock_weather to R.drawable.ms_partly_cloudy_day,
@@ -1467,13 +1446,11 @@ class MainActivity : Activity() {
             R.string.isl_alerts to R.string.help_isl_alerts, R.string.isl_privacy to R.string.help_isl_privacy, R.string.isl_alert_apps to R.string.help_isl_alert_apps,
             R.string.isl_sports to R.string.help_isl_sports, R.string.isl_games to R.string.help_isl_games,
             R.string.isl_wx_rain_row to R.string.help_isl_wx_rain,
-            R.string.isl_update_row to R.string.help_isl_update,
         )
         val ROW_SHOW = linkedMapOf("always" to R.string.always, "down" to R.string.on_down, "never" to R.string.never) // "Show row"
         val CLOCK_SIZES = linkedMapOf(38 to R.string.clock_small, 48 to R.string.clock_medium, 60 to R.string.clock_large) // sp
         val CLOCK_STYLES = linkedMapOf("light" to R.string.clock_light, "bold" to R.string.clock_bold, "serif" to R.string.clock_serif)
         val CARDS_ROWS = linkedMapOf(ShowRows.MIXED to R.string.cards_mixed, ShowRows.BY_TITLE to R.string.cards_title, ShowRows.PER_CHANNEL to R.string.cards_each) // "Rows"
-        const val BADGE = 0xFFFF453A.toInt()
         const val DARK_SURFACE = 0xFF0B0B0B.toInt() // placeholders behind images
         /** Android's own Watch Next list, listed with the channels so it can be turned off too. */
         const val WATCH_NEXT = "watchnext"
@@ -1506,7 +1483,6 @@ class MainActivity : Activity() {
         )
         const val CHOSEN = "✓"
         const val REPO = "aradhyas8/Plume_Launcher"
-        const val UPDATE_STATUS = "dev.plume.UPDATE_STATUS"
         const val WRITE_EPG ="com.android.providers.tv.permission.WRITE_EPG_DATA"
         const val HDMI = "hdmi:" // App.pkg prefix for HDMI device tiles; the rest is the TV input id
         const val ROW_TILES = 8 // across at Standard size; the other sizes scale from it

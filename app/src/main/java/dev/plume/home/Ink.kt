@@ -53,8 +53,10 @@ internal fun MainActivity.fitInk() {
     val apps = listOfNotNull(layout.appsTitle) + names
     // Measured over the whole row, so the On focus name keeps one colour as it moves from tile to tile.
     appsInk = inkBehind(apps + listOfNotNull(layout.appScroll))
-    for (v in apps) ink(v, appsInk, fade = true)
-    layout.rowLabel?.let { ink(it, appsInk, fade = true) }
+    val dockTextInk = if (homeApps.items == Items.ROW) Color.WHITE else appsInk
+    layout.appsTitle?.let { ink(it, appsInk, fade = true) }
+    for (v in names) ink(v, dockTextInk, fade = true)
+    layout.rowLabel?.let { ink(it, dockTextInk, fade = true) }
     // Mono tile marks with no explicit tint take the row's ink too, not the theme colour: on a clear-glass
     // tile over a dark wallpaper a light theme's near-black mark would vanish. Child 0 is the mark in every
     // tile layout; banner tiles carry no tag and keep their own picture.

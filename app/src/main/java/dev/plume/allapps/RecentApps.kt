@@ -1,6 +1,7 @@
 package dev.plume.allapps
 
 import android.animation.ValueAnimator
+import android.app.ActivityManager
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -57,11 +58,11 @@ internal class RecentApps(private val a: MainActivity, private val frame: AllApp
     /** Where Back returns: the view and its tag, so a rebuilt tile is found again. */
     private var back: Pair<WeakReference<View>, String?>? = null
 
-    /** Clear all, small, at the end of the title's line. Made once. */
+    /** Clear all, small, centred at the top of the drawer header. Made once. */
     val clear by lazy {
         a.pill(a.getString(R.string.recent_clear_all), small = true) { clearAll() }.also { button ->
             frame.header.addView(button, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = a.dp(48) })
+                Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL))
             button.nextFocusLeftId = button.id
             button.nextFocusRightId = button.id
             button.nextFocusUpId = button.id
@@ -142,6 +143,10 @@ internal class RecentApps(private val a: MainActivity, private val frame: AllApp
     private fun forget(pkg: String) {
         a.prefs.edit().putLong("r_$pkg", System.currentTimeMillis()).apply()
         RecentPreviews.remove(a, pkg)
+        try {
+            a.getSystemService(ActivityManager::class.java)?.killBackgroundProcesses(pkg)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun clearAll() {

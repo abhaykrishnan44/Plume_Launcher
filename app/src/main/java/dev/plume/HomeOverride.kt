@@ -17,6 +17,7 @@ import android.view.Display
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import dev.plume.allapps.HomePress
+import dev.plume.home.AppRowOverlay
 import dev.plume.allapps.RecentPreviews
 import dev.plume.cue.CueOverlay
 import dev.plume.remote.Remap
@@ -44,6 +45,16 @@ class HomeOverride : AccessibilityService() {
                 addAction(Intent.ACTION_PACKAGE_CHANGED)
                 addDataScheme("package")
             })
+            val overlayFilter = IntentFilter().apply {
+                addAction(AppRowOverlay.ACTION_TOGGLE)
+                addAction(AppRowOverlay.ACTION_CLOSE)
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(overlayReceiver, overlayFilter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(overlayReceiver, overlayFilter)
+            }
         }
         HomeAlarm.engage(this)
     }
@@ -58,7 +69,7 @@ class HomeOverride : AccessibilityService() {
     fun applyKeyFilter() {
         val filter = !fireTv(this) && (!getSharedPreferences("home", MODE_PRIVATE).getBoolean("smooth_volume", false) ||
             (Build.VERSION.SDK_INT >= 30 && previewsEnabled()) || Remap.all(this).isNotEmpty() || Remap.learn != null ||
-            CueOverlay.peeking)
+            CueOverlay.peeking || AppRowOverlay.isShowing)
         val flag = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
         serviceInfo = serviceInfo.apply { flags = if (filter) flags or flag else flags and flag.inv() }
     }
@@ -69,11 +80,13 @@ class HomeOverride : AccessibilityService() {
         handler.removeCallbacks(jump)
         pendingHome = null
         handler.removeCallbacks(finishCapture)
+        AppRowOverlay.close()
         RecentPreviews.trim() // the saved pictures stay for the next time the service runs
         HomeAlarm.release(this)
         if (listening) {
             listening = false
             unregisterReceiver(packageReceiver)
+            unregisterReceiver(overlayReceiver)
         }
         getSharedPreferences("home", MODE_PRIVATE).edit().putBoolean("home_off", true).apply()
         return super.onUnbind(intent)
@@ -135,6 +148,11 @@ class HomeOverride : AccessibilityService() {
     private var listening = false
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) = loadHomes()
+    }
+    private val overlayReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action == AppRowOverlay.ACTION_CLOSE) AppRowOverlay.close() else AppRowOverlay.toggle(c)
+        }
     }
     private val jump = Runnable { watch.jumped(); goHome() }
 
@@ -238,6 +256,7 @@ class HomeOverride : AccessibilityService() {
 
     // Marked as Home so the setup check can tell it from Plume being opened from the apps list.
     private fun goHome(recents: Boolean = false) {
+        AppRowOverlay.close()
         if (packageManager.getApplicationInfo(packageName, 0).flags and ApplicationInfo.FLAG_SUSPENDED != 0) return
         val home = Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             .putExtra(Remap.OPEN_RECENT_APPS, recents).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

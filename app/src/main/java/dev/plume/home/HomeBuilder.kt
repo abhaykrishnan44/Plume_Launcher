@@ -277,27 +277,57 @@ internal object HomeBuilder {
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = ctx.dp(8) })
-        addView(scroller(ctx, R.id.appScroll, top = -BLEED_TOP, gone = false, gap = gap, room = room).apply {
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                clipChildren = false
+        val outStart = ctx.dp(minOf(22, maxOf(0, room.start - 12)))
+        val outEnd = ctx.dp(minOf(22, maxOf(0, room.end - 12)))
+        val side = minOf(ctx.dp(10), maxOf(0, ctx.dp(gap) - ctx.dp(2)))
+        val corner = ctx.dp(18).toFloat()
+        addView(FrameLayout(ctx).apply {
+            clipChildren = true
+            clipToPadding = true
+            clipToOutline = true
+            setPaddingRelative(ctx.dp(12), 0, ctx.dp(12), 0)
+            setTag(R.id.appRow, corner)
+            background = GradientDrawable().apply {
+                cornerRadius = corner
+                setColor(0xE614161B.toInt())
+                setStroke(ctx.dp(1), 0x26FFFFFF)
+            }
+            addView(SnapScrollView(ctx, null).apply {
+                id = R.id.appScroll
+                isHorizontalScrollBarEnabled = false
+                isVerticalScrollBarEnabled = false
+                isHorizontalFadingEdgeEnabled = false
+                clipToPadding = false
+                clipToOutline = true
+                setPaddingRelative(side, ctx.dp(BLEED_TOP), side, ctx.dp(12))
                 addView(LinearLayout(ctx).apply {
-                    id = R.id.appRow
-                    orientation = LinearLayout.HORIZONTAL
+                    orientation = LinearLayout.VERTICAL
                     clipChildren = false
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                addView(FittingLabel(ctx).apply {
-                    id = R.id.rowLabel
-                    alpha = 0f
-                    gravity = Gravity.CENTER
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                }, LinearLayout.LayoutParams(ctx.dp(200), ctx.dp(20)).apply { topMargin = ctx.dp(4) })
-                addView(LinearLayout(ctx).apply {
-                    id = R.id.nameRow
-                    orientation = LinearLayout.HORIZONTAL
-                    visibility = View.GONE
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.dp(20)).apply { topMargin = ctx.dp(4) })
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    clipToPadding = false
+                    addView(LinearLayout(ctx).apply {
+                        id = R.id.appRow
+                        orientation = LinearLayout.HORIZONTAL
+                        clipChildren = false
+                        clipToPadding = false
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    addView(FittingLabel(ctx).apply {
+                        id = R.id.rowLabel
+                        alpha = 0f
+                        gravity = Gravity.CENTER
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    }, LinearLayout.LayoutParams(ctx.dp(200), ctx.dp(20)).apply { topMargin = ctx.dp(4) })
+                    addView(LinearLayout(ctx).apply {
+                        id = R.id.nameRow
+                        orientation = LinearLayout.HORIZONTAL
+                        visibility = View.GONE
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.dp(20)).apply { topMargin = ctx.dp(4) })
+                }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = -outStart
+            marginEnd = -outEnd
+            topMargin = ctx.dp(-14)
+            bottomMargin = ctx.dp(-14)
         })
     }
 

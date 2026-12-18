@@ -1,9 +1,5 @@
 package dev.plume.settings
 
-import dev.plume.update.myVersion
-import dev.plume.update.availableUpdate
-import dev.plume.update.showUpdates
-import dev.plume.update.notesUnseen
 import dev.plume.screensaver.galleryOn
 import dev.plume.screensaver.screensaverName
 import dev.plume.screensaver.photoScreensaver
@@ -429,13 +425,6 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
             }
         },
         R.string.default_launcher to Triple(getString(R.string.default_launcher), if (isDefaultHome()) "Plume" else getString(R.string.press_to_set)) { makeDefaultHome() },
-        R.string.updates to Triple(getString(R.string.updates), when {
-            updating -> getString(R.string.updating)
-            checking -> getString(R.string.checking)
-            availableUpdate() != null -> getString(R.string.update_available_row, availableUpdate())
-            notesUnseen() -> getString(R.string.whats_new_title, myVersion())
-            else -> getString(R.string.up_to_date_row, myVersion())
-        }) { showUpdates() },
         R.string.lock_layout to Triple(getString(R.string.lock_layout), toggle(lockOn())) {
             if (!lockOn()) return@Triple setLock()
             prefs.edit().remove("lock_pin").apply()
@@ -493,7 +482,6 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
     // Everything about games on one page: the picks, where to pick them, your teams and how many fit.
     rows[R.string.isl_games] = Triple(getString(R.string.isl_games), CueSports.pinned(this).size.let { if (it == 0) "›" else getString(R.string.isl_n_pinned, it) }) { pickGames() }
     rows[R.string.isl_wx_rain_row] = islRow(R.string.isl_wx_rain_row, "isl_wx_rain", def = false, after = wxAgain)
-    rows[R.string.isl_update_row] = islRow(R.string.isl_update_row, "isl_update")
     for (k in listOf(R.string.sort_apps, R.string.weather_units)) steps[k] = { rows[k]!!.third() }
     // Like the layout: behind the PIN. unlock() closes the panel after the PIN, so open it again.
     rows[R.string.section_keys] = page(getString(R.string.section_keys), "${keysSummary()}  ›") {
@@ -524,8 +512,7 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
                 R.string.isl_overlay.takeIf { isl.on("isl_alerts") },
                 R.string.isl_alert_time.takeIf { isl.on("isl_alerts") },
                 R.string.isl_sports, R.string.isl_games.takeIf { isl.on("isl_sports") },
-                R.string.isl_wx_rain_row,
-                R.string.isl_update_row)),
+                R.string.isl_wx_rain_row)),
         Triple(R.string.section_screensaver, rows[R.string.screensaver]!!.second, listOf(R.string.screensaver, R.string.test_screensaver, R.string.screensaver_timing)),
         // Home app is Android TV's own way (Google TV and Fire OS keep their home); Fire OS never passes keys to us, so no smooth volume there.
         Triple(R.string.section_remote_home, if (homeSetUp()) getString(R.string.home_button) else on(false),
@@ -609,8 +596,6 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
         Triple(R.string.lock_layout, rows[R.string.lock_layout]!!, RowStyle(R.drawable.ms_lock, help = getString(R.string.lock_note))) +
         Triple(R.string.backup, page(getString(R.string.backup), "›") { showBackup() },
             RowStyle(R.drawable.ms_folder, help = getString(R.string.help_backup))) +
-        Triple(R.string.updates, rows[R.string.updates]!!.let { (t, _, a) -> page(t, "›", a) },
-            RowStyle(R.drawable.ms_system_update, rows[R.string.updates]!!.second, help = getString(R.string.help_updates))) +
         listOfNotNull(if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) null
             else Triple(R.string.preview_home_setup, page(getString(R.string.preview_home_setup)) { closeLauncherSettings(); previewHomeSetup() },
                 RowStyle(R.drawable.ms_code)))
