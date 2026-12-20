@@ -1,5 +1,10 @@
 # Credits
 
+## Upstream & Fork
+
+- **Original project:** [Plume Launcher](https://github.com/aradhyas8/Plume_Launcher) by [@aradhyas8](https://github.com/aradhyas8) and [contributors](https://github.com/aradhyas8/Plume_Launcher/graphs/contributors) (GPL-3.0).
+- **Fork customizations:** [@abhaykrishnan44](https://github.com/abhaykrishnan44) ([abhaykrishnan44/Plume_Launcher](https://github.com/abhaykrishnan44/Plume_Launcher), GPL-3.0) — floating Home app-row overlay, single-press Home All Apps toggle, root Switcher force-stop, Aerial Views compressed thumbnail previews & auto-cycling, and Android TV Network panel / JioSTB refinements.
+
 ## Screensaver paintings
 
 Public-domain paintings; scans via Wikimedia Commons. Files are in [`screensaver/`](screensaver).
@@ -20,5 +25,5 @@ The Apple Aerial scene list comes from the [Aerial Views](https://github.com/the
 ## Icons and fonts
 
 - **App logos:** [Simple Icons](https://simpleicons.org) (CC0). All trademarks belong to their respective owners.
-- **HDMI input and settings icons:** [Material Symbols](https://fonts.google.com/icons) by Google (Apache 2.0).
+- **HDMI input and settings icons:** [Material Symbols](https://fonts.google.com/icons) by Google (Apache 2.0), including `download_done` (`ms_download_done.xml`) used for downloaded Aerial Views badges in this fork.
 - **Clock font:** Fraunces subset (SIL Open Font License 1.1).

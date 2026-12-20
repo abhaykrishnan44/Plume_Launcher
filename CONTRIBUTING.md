@@ -1,6 +1,9 @@
 # Contributing to Plume
 
-Thanks for wanting to help. Plume is a small project with one maintainer, so this page explains what fits, what doesn't, and how to send a change that can be merged quickly.
+> [!NOTE]
+> This repository is a personal fork of **[aradhyas8/Plume_Launcher](https://github.com/aradhyas8/Plume_Launcher)**. For upstream Plume features, translations, and bug fixes meant for all users, please contribute to the [upstream repository](https://github.com/aradhyas8/Plume_Launcher).
+
+Thanks for wanting to help. Upstream Plume is a small project with one maintainer, so this page explains what fits, what doesn't, and how to send a change that can be merged quickly.
 
 ## What Plume is
 
