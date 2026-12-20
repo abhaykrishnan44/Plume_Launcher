@@ -48,6 +48,8 @@ class HomeOverride : AccessibilityService() {
             val overlayFilter = IntentFilter().apply {
                 addAction(AppRowOverlay.ACTION_TOGGLE)
                 addAction(AppRowOverlay.ACTION_CLOSE)
+                addAction(ACTION_HOME_PRESS)
+                addAction(ACTION_FORCE_CLOSED)
             }
             if (Build.VERSION.SDK_INT >= 33) {
                 registerReceiver(overlayReceiver, overlayFilter, Context.RECEIVER_EXPORTED)
@@ -95,6 +97,13 @@ class HomeOverride : AccessibilityService() {
     override fun onKeyEvent(e: KeyEvent): Boolean {
         if (packageManager.getApplicationInfo(packageName, 0).flags and ApplicationInfo.FLAG_SUSPENDED != 0) return false
         if (CueOverlay.key(e)) return true // Up while Cue's pill shows over an app opens it
+        if (e.keyCode == KeyEvent.KEYCODE_BACK && e.deviceId >= 0 &&
+            e.device?.name?.contains("JIO BLE Remote") == true) {
+            if (e.action == KeyEvent.ACTION_UP && !e.isCanceled && e.eventTime - e.downTime < LONG_PRESS_MS) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }
+            return true
+        }
         if (e.keyCode != KeyEvent.KEYCODE_HOME) { homePress.reset(); return remap(e) }
         // Decided on release, by how long it was held: this TV's remote doesn't reliably send key repeats.
         if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) {
@@ -151,7 +160,27 @@ class HomeOverride : AccessibilityService() {
     }
     private val overlayReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            if (i.action == AppRowOverlay.ACTION_CLOSE) AppRowOverlay.close() else AppRowOverlay.toggle(c)
+            when (i.action) {
+                AppRowOverlay.ACTION_CLOSE -> AppRowOverlay.close()
+                ACTION_HOME_PRESS -> {
+                    AppRowOverlay.close()
+                    val a = AppRowOverlay.currentActivity()
+                    if (a != null && a.resumed) {
+                        a.returnKey = null
+                        if (!a.handleInPlaceHome()) a.focusHomeTarget(null)
+                    } else {
+                        goHome(recents = false)
+                    }
+                }
+                ACTION_FORCE_CLOSED -> {
+                    val pkg = i.getStringExtra("pkg")
+                    if (!pkg.isNullOrEmpty() && pkg != packageName) {
+                        getSharedPreferences("home", MODE_PRIVATE).edit().putLong("r_$pkg", System.currentTimeMillis()).apply()
+                        RecentPreviews.remove(this@HomeOverride, pkg)
+                    }
+                }
+                else -> AppRowOverlay.toggle(c)
+            }
         }
     }
     private val jump = Runnable { watch.jumped(); goHome() }
@@ -270,6 +299,8 @@ class HomeOverride : AccessibilityService() {
         var running: HomeOverride? = null
             private set
         private const val LONG_PRESS_MS = 500L
+        const val ACTION_HOME_PRESS = "dev.plume.HOME_PRESS"
+        const val ACTION_FORCE_CLOSED = "dev.plume.FORCE_CLOSED"
         const val RECENT_PREVIEWS = "recent_window_previews"
 
         /** Fire OS keeps Amazon's home and ignores the home role; Plume can only cover it (see [HomeWatch]). */

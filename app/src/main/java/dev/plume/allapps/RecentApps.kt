@@ -2,6 +2,7 @@ package dev.plume.allapps
 
 import android.animation.ValueAnimator
 import android.app.ActivityManager
+import android.content.pm.ApplicationInfo
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -78,7 +79,12 @@ internal class RecentApps(private val a: MainActivity, private val frame: AllApp
         if (!isOpen) back = a.currentFocus?.let { WeakReference(it) to (it.tag as? String) }
         val opening = !isOpen
         isOpen = true
-        val list = recentApps(a.homeApps.sortedApps().filter { !it.pkg.startsWith(HDMI) },
+        val running = a.homeApps.sortedApps().filter { app ->
+            !app.pkg.startsWith(HDMI) && runCatching {
+                (a.packageManager.getApplicationInfo(app.pkg, 0).flags and ApplicationInfo.FLAG_STOPPED) == 0
+            }.getOrDefault(true)
+        }
+        val list = recentApps(running,
             removed = { a.prefs.getLong("r_${it.pkg}", 0) }) { a.prefs.getLong("t_${it.pkg}", 0) }
         clear.visibility = if (list.isNotEmpty()) View.VISIBLE else View.GONE
         frame.frame(recent = true, empty = list.isEmpty())
@@ -141,17 +147,52 @@ internal class RecentApps(private val a: MainActivity, private val frame: AllApp
 
     /** Off the list, with its saved picture, until it is opened again (see recentApps). */
     private fun forget(pkg: String) {
-        a.prefs.edit().putLong("r_$pkg", System.currentTimeMillis()).apply()
-        RecentPreviews.remove(a, pkg)
-        try {
-            a.getSystemService(ActivityManager::class.java)?.killBackgroundProcesses(pkg)
-        } catch (_: Throwable) {
-        }
+        markForgotten(listOf(pkg))
+        forceStopPackages(listOf(pkg))
     }
 
     private fun clearAll() {
-        for (pkg in windows.packages()) forget(pkg)
+        val pkgs = windows.packages()
+        markForgotten(pkgs)
         RecentPreviews.clear(a)
+        forceStopPackages(pkgs)
         open()
+    }
+
+    private fun markForgotten(pkgs: List<String>) {
+        if (pkgs.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val edit = a.prefs.edit()
+        for (pkg in pkgs) {
+            edit.putLong("r_$pkg", now)
+            RecentPreviews.remove(a, pkg)
+        }
+        edit.apply()
+    }
+
+    private fun forceStopPackages(pkgs: List<String>) {
+        val safe = pkgs.filter { it.matches(SAFE_PKG) && it != a.packageName }
+        if (safe.isEmpty()) return
+        val am = a.getSystemService(ActivityManager::class.java)
+        for (pkg in safe) {
+            try { am?.killBackgroundProcesses(pkg) } catch (_: Throwable) {}
+        }
+        val cmd = safe.joinToString("; ") { "am force-stop $it" }
+        a.io.execute {
+            try {
+                ProcessBuilder("su", "-c", cmd)
+                    .redirectErrorStream(true)
+                    .start()
+                    .apply {
+                        inputStream.close()
+                        waitFor()
+                    }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    companion object {
+        private val SAFE_PKG = Regex("^[a-zA-Z0-9_.]+$")
     }
 }

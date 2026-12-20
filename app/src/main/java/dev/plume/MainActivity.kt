@@ -414,7 +414,7 @@ class MainActivity : Activity() {
 
         // Top bar: network, All apps, Android settings, launcher settings. Round, lit on focus.
         for ((id, action) in listOf<Pair<Int, () -> Unit>>(
-            R.id.wifi to { unlock { openSettings(Settings.ACTION_WIFI_SETTINGS) } },
+            R.id.wifi to { unlock { openNetworkSettings() } },
             R.id.sourcesButton to { layout.topIcons[R.id.sourcesButton]?.let { homeTop.showSources(it) } },
             R.id.allAppsButton to { openAllApps() },
             R.id.systemSettings to { unlock { openSettings(Settings.ACTION_SETTINGS) } },
@@ -649,7 +649,35 @@ class MainActivity : Activity() {
     private fun allAppsIntent(i: Intent?) =
         i?.action == Intent.ACTION_ALL_APPS || i?.getBooleanExtra(Remap.OPEN_ALL_APPS, false) == true
 
-    /** Home pressed while already home: close whatever is open and go back to the start of the apps row. */
+    /** Handles a single Home press while already in Plume: opens All Apps from Home, or closes overlays back to Home. Returns true if All Apps opened. */
+    internal fun handleInPlaceHome(): Boolean {
+        dev.plume.home.AppRowOverlay.close()
+        val wasEditing = homeApps.editing || homeTop.editing
+        val wasSettings = settingsScrim.visibility == View.VISIBLE || photoPreview != null
+        val wasAllApps = allApps.visibility == View.VISIBLE
+        val wasDialog = activeMenu?.isShowing == true || setupDialog?.isShowing == true || cueAdbDialog?.isShowing == true
+        if (homeApps.editing) homeApps.endEdit()
+        homeTop.endTopEdit()
+        activeMenu?.dismiss()
+        if (photoPreview != null) finishPhotoPreview(false, returnToPicker = false)
+        if (settingsScrim.visibility == View.VISIBLE) closeLauncherSettings()
+        if (allApps.visibility == View.VISIBLE) closeAllApps()
+        if (!hidden && !prefs.getBoolean("return_dream", false) &&
+            !wasSettings && !wasAllApps && !wasEditing && !wasDialog) {
+            openAllApps()
+            return true
+        }
+        return false
+    }
+
+    internal fun focusHomeTarget(back: String?) {
+        val target = back?.let { homeViewFor(it) }
+        val focus = homeFallback(target ?: homeApps.first(), homeApps, homeCards, homeTop)
+        if (focus == null || focus !== target) homeCards.scroll?.scrollTo(0, 0) // not back on the card: cards start at the left
+        focus?.requestFocus()
+    }
+
+    /** Home pressed while already home: opens All Apps from main Home, or closes overlays back to the start of the apps row. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         dev.plume.home.AppRowOverlay.close()
@@ -665,20 +693,18 @@ class MainActivity : Activity() {
         }
         // Plume as Android TV's home app, without the Home service: the system sends each Home press here as an intent.
         // The service counts presses itself and sends Recent apps as an extra (handled above), so skip it when it is on.
-        if (intent.hasCategory(Intent.CATEGORY_HOME) && !prefs.getBoolean("return_dream", false) && HomeOverride.running == null &&
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && hidden && !prefs.getBoolean("return_dream", false) && HomeOverride.running == null &&
             recents.homePress.released(SystemClock.uptimeMillis())) return openAllApps(recent = true)
         val back = returnKey // set when Plume started the app that Home leaves
         returnKey = null
-        if (homeApps.editing) homeApps.endEdit()
-        homeTop.endTopEdit()
-        if (settingsScrim.visibility == View.VISIBLE) closeLauncherSettings()
-        if (allApps.visibility == View.VISIBLE) closeAllApps()
-        // Home from an app goes back to the tile or card it was started from, wherever focus is now. If Plume did not start the app,
-        // or the tile or card is gone, Home starts again at the first tile.
-        val target = back?.let { homeViewFor(it) }
-        val focus = homeFallback(target ?: homeApps.first(), homeApps, homeCards, homeTop)
-        if (focus == null || focus !== target) homeCards.scroll?.scrollTo(0, 0) // not back on the card: cards start at the left
-        focus?.requestFocus()
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && handleInPlaceHome()) return
+        if (!intent.hasCategory(Intent.CATEGORY_HOME)) {
+            if (homeApps.editing) homeApps.endEdit()
+            homeTop.endTopEdit()
+            if (settingsScrim.visibility == View.VISIBLE) closeLauncherSettings()
+            if (allApps.visibility == View.VISIBLE) closeAllApps()
+        }
+        focusHomeTarget(back)
     }
 
     @Deprecated("Home screen: Back only closes overlays")
@@ -1006,6 +1032,18 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             startActivity(Intent(Settings.ACTION_SETTINGS))
         }
+    }
+
+    /** Opens Android TV's Network and internet panel instead of OEM Wi-Fi settings interceptors when available. */
+    internal fun openNetworkSettings() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                startActivity(Intent(Settings.Panel.ACTION_WIFI))
+                return
+            } catch (_: Exception) {
+            }
+        }
+        openSettings(Settings.ACTION_WIFI_SETTINGS)
     }
 
     // ---------- apps row ----------

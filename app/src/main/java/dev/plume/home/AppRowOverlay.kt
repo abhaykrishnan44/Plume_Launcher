@@ -44,6 +44,8 @@ internal object AppRowOverlay {
 
     val isShowing: Boolean get() = root != null
 
+    fun currentActivity(): MainActivity? = activityRef?.get()?.takeUnless { it.isDestroyed }
+
     fun attach(a: MainActivity) {
         activityRef = WeakReference(a)
         appCtx = a.applicationContext
