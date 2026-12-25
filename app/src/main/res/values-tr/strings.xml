@@ -11,8 +11,11 @@
     <string name="photo_added">\"%1$s\" eklendi. Başka bir fotoğraf gönderin veya Bitti\'ye basın.</string>
     <string name="n_of_m">%1$d / %2$d</string>
     <string name="n_off">%1$d kapalı</string>
+    <string name="update_available_row">%1$s mevcut</string>
+    <string name="up_to_date_row">Güncel (%1$s)</string>
     <string name="too_many_tries">Çok fazla deneme yapıldı. %1$d sn sonra tekrar deneyin.</string>
     <string name="downloading_paintings">Galeri tabloları indiriliyor (%1$s)…</string>
+    <string name="update_available_toast">Plume %1$s mevcut. Plume ayarlarından güncelleyebilirsiniz.</string>
     <string name="no_places">\"%1$s\" adında bir konum bulunamadı.</string>
     <string name="time_left_hm">%1$d sa %2$d dk kaldı</string>
     <string name="time_left_m">%1$d dk kaldı</string>
@@ -80,6 +83,9 @@
     <string name="home_button">Ana Ekran tuşu</string>
     <string name="default_launcher">Varsayılan başlatıcı</string>
     <string name="press_to_set">Ayarlamak için basın</string>
+    <string name="updates">Güncellemeler</string>
+    <string name="updating">Güncelleniyor…</string>
+    <string name="checking">Denetleniyor…</string>
     <string name="lock_layout">Düzeni kilitle</string>
     <string name="plume_settings">Plume ayarları</string>
     <string name="enter_pin">PIN girin</string>
@@ -123,7 +129,11 @@
     <string name="choose_gallery_hint">Buradan ekran koruyucu olarak \"Galeri\"yi seçin</string>
     <string name="paintings_failed">Tablolar indirilemedi. Bağlantıyı kontrol edip tekrar deneyin.</string>
     <string name="cant_dream">Bu TV isteğe bağlı ekran koruyucu başlatmayı desteklemiyor</string>
+    <string name="update_check_failed">Güncellemeler denetlenemedi. Bağlantıyı kontrol edin.</string>
     <string name="up_to_date_toast">Plume güncel</string>
+    <string name="allow_installs">Açılan listede Plume\'u etkinleştirin, ardından tekrar Güncellemeler\'e basın</string>
+    <string name="update_download_failed">Güncelleme indirilemedi. Bağlantıyı kontrol edip tekrar deneyin.</string>
+    <string name="update_install_failed">Güncelleme yüklenemedi</string>
     <string name="city_hint">Bir şehir yazın, ardından Ara\'ya basın</string>
     <string name="automatic_ip">Otomatik (internet adresinizden)</string>
     <string name="weather_location">Hava durumu konumu</string>
@@ -178,7 +188,11 @@
     <string name="setup_try_again">Tekrar dene</string>
     <string name="setup_close">Kapat</string>
     <string name="setup_done">Tamam</string>
+    <string name="whats_new_title">%1$s sürümündeki yenilikler</string>
+    <string name="whats_new_card_title">Plume %1$s ile gelenler</string>
     <string name="see_all_changes">Tüm değişiklikleri gör</string>
+    <string name="check_updates">Güncellemeleri denetle</string>
+    <string name="install_update">%1$s sürümünü yükle</string>
     <string name="row_position">Uygulama satırı konumu</string>
     <string name="show_row">Satırı göster</string>
     <string name="on_down">Aşağı ile</string>

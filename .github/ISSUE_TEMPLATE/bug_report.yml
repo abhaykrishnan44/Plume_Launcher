@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please check [Troubleshooting](https://github.com/aradhyas8/Plume_Launcher#troubleshooting) first. Many Home button problems are solved there.
+        This is a personal fork (`abhaykrishnan44/Plume_Launcher`). Please check the [upstream setup guide](https://plumelauncher.xyz/setup/) first for common Home button issues, and report general upstream bugs on [aradhyas8/Plume_Launcher](https://github.com/aradhyas8/Plume_Launcher/issues).
   - type: input
     id: device
     attributes:

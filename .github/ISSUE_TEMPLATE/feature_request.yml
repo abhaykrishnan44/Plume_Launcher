@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Plume stays small on purpose. Please read [what's in and out of scope](https://github.com/aradhyas8/Plume_Launcher/blob/main/CONTRIBUTING.md#whats-out-of-scope) before suggesting something.
+        This is a personal fork (`abhaykrishnan44/Plume_Launcher`). Please read [what's in and out of scope](CONTRIBUTING.md#whats-out-of-scope) first, and submit upstream feature ideas to [aradhyas8/Plume_Launcher](https://github.com/aradhyas8/Plume_Launcher/issues).
   - type: textarea
     id: problem
     attributes:

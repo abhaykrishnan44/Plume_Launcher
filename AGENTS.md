@@ -10,7 +10,7 @@ Keep runtime theme JSON at `app/src/main/assets/themes/<theme-id>/theme.json`. F
 ## Fork-specific rules (`abhaykrishnan44/Plume_Launcher`)
 
 - **Zero dependencies:** Keep `app/build.gradle.kts` dependency-free (Android framework Views only) to preserve minimal RAM and APK size.
-- **No self-updater:** `UpdateFlow` / `Updater` / update prompts were intentionally removed; do not re-introduce GitHub self-update checks or release update UI.
+- **Updater (`REPO`):** `MainActivity.REPO` and `PACK_URL` point to `abhaykrishnan44/Plume_Launcher`; `UpdateFlow.kt` resolves `.apk` release assets (`Plume.apk` preferred, or first `.apk` asset) from `https://api.github.com/repos/$REPO/releases/latest`.
 - **Home & overlay actions (`HomeOverride` / `AppRowOverlay` / `MainActivity`):**
   - `dev.plume.RECENT_OVERLAY` / `dev.plume.CLOSE_OVERLAY`: toggle/close the floating themed app row (`AppRowOverlay`).
   - `dev.plume.HOME_PRESS`: handled in-place by `HomeOverride` + `MainActivity.handleInPlaceHome()` so a single Home press on Plume Home toggles All Apps, and Home inside All Apps / Settings / Switcher returns to Plume Home.

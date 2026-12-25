@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Troubleshooting
-    url: https://github.com/aradhyas8/Plume_Launcher#troubleshooting
-    about: Fixes for the Home button, Continue Watching and the screensaver.
+  - name: Upstream Troubleshooting
+    url: https://plumelauncher.xyz/setup/
+    about: Official upstream setup fixes for the Home button, Continue Watching and the screensaver.
+  - name: Upstream Plume Issues
+    url: https://github.com/aradhyas8/Plume_Launcher/issues
+    about: Report upstream Plume bugs or feature requests not specific to this fork.

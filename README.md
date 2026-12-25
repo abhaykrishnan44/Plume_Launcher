@@ -10,6 +10,7 @@
 
 <p align="center">
   <strong>Forked from <a href="https://github.com/aradhyas8/Plume_Launcher">aradhyas8/Plume_Launcher</a></strong> ·
+  <a href="https://github.com/abhaykrishnan44/Plume_Launcher/releases"><strong>Fork Releases</strong></a> ·
   <a href="https://plumelauncher.xyz/">Upstream Website</a> ·
   <a href="https://plumelauncher.xyz/setup/">Setup guide</a> ·
   <a href="https://plumelauncher.xyz/using-plume/">User guide</a> ·
@@ -29,7 +30,7 @@
 <p align="center"><em>Sossusvlei Dunes · Dark theme · Frosted glass</em></p>
 
 > [!NOTE]
-> This is a customized personal fork of **[aradhyas8/Plume_Launcher](https://github.com/aradhyas8/Plume_Launcher)** tailored for rooted Android TV / JioSTB setups (with local remote-button / switcher / Aerial Views enhancements and without the upstream self-updater). For official builds, documentation, and general support, see the upstream repository.
+> This is a customized personal fork of **[aradhyas8/Plume_Launcher](https://github.com/aradhyas8/Plume_Launcher)** tailored for rooted Android TV / JioSTB setups (with local remote-button / switcher / Aerial Views enhancements and in-app updates pointed at `abhaykrishnan44/Plume_Launcher`). For official upstream builds, documentation, and general support, see the upstream repository.
 
 Plume keeps the useful parts of TV — your apps and Continue Watching — without sponsored rows, accounts, or tracking.
 
@@ -41,7 +42,7 @@ Plume keeps the useful parts of TV — your apps and Continue Watching — witho
 - **Cue and Recent apps.** Music, timers, alerts, rain, live scores, and optional alerts over other apps, plus up to 12 recent apps with optional previews on Android 11+.
 - **Apps, your way.** Three tile sizes, monochrome, colour, or banner styles, icon packs, custom pictures, reorder/hide/sort, and PIN lock.
 - **Home and remote.** Home button support where available, remappable keys, HDMI inputs from the top bar, and hold Home for Recent apps / App switcher.
-- **Small and dependency-free.** Under 1 MB, zero third-party libraries, and self-built/sideloaded (the upstream GitHub auto-updater has been removed in this fork).
+- **Small and self-updating.** Under 1 MB, zero third-party libraries, and in-app updates pointed at [`abhaykrishnan44/Plume_Launcher` Releases](https://github.com/abhaykrishnan44/Plume_Launcher/releases).
 
 ## Fork changes (vs. upstream)
 
@@ -49,7 +50,7 @@ Plume keeps the useful parts of TV — your apps and Continue Watching — witho
 - **Home navigation & Home row:** Single-press Home while on Plume Home toggles **All apps**, pressing Home inside All apps / Settings / Switcher returns to Plume Home (`dev.plume.HOME_PRESS` and `onNewIntent`), Home app row wraps both directions, and the dock uses a rounded dark container with white labels.
 - **Switcher & root force-stop (`RecentApps`):** Removes closed apps from memory using `su -c "am force-stop <pkg>"` on rooted devices (falling back to `killBackgroundProcesses`), filters out `FLAG_STOPPED` packages, syncs `dev.plume.FORCE_CLOSED` broadcasts from external key remappers, centers *Clear all*, and clears tasks when re-launching closed apps (fixes upstream `#330`).
 - **Aerial Views previews & Automatic cycling:** Generates mid-video thumbnail previews for undownloaded Aerial Views via HTTP Range requests, caches them permanently as compressed `240×135` `RGB_565` WebP files, permanently hides scenes after more than 5 fetch failures, marks downloaded tiles with a top-right badge, includes all catalog sources (Apple, Amazon Fire TV, NASA) in Screensaver → Aerial Views, and adds **Automatic → Aerial Views** cycling (selectable downloaded videos, full-video or timed rotation).
-- **Network panel & hardware integration:** Top-bar Wi-Fi button opens `Settings.Panel.ACTION_WIFI` (Android TV **Network and internet** panel) to bypass OEM settings interceptors; `HomeOverride` adds a hold-Back guard for the JIO BLE Remote; in-app updater code (`UpdateFlow` / `Updater`) is removed.
+- **Network panel & hardware integration:** Top-bar Wi-Fi button opens `Settings.Panel.ACTION_WIFI` (Android TV **Network and internet** panel) to bypass OEM settings interceptors; `HomeOverride` adds a hold-Back guard for the JIO BLE Remote; in-app updates check and install APK releases from `abhaykrishnan44/Plume_Launcher`.
 
 ## Install
 
@@ -79,7 +80,7 @@ Detailed instructions live on the [Plume website](https://plumelauncher.xyz/).
 
 ## Privacy
 
-Plume has no account, ads, or analytics and no server of its own. Settings, recent apps, and previews stay on the TV. Online requests support features in use, such as Bing's daily wallpaper, optional Continue Watching posters, weather, Cue scores, and wallpaper/Aerial Views preview or video downloads; the upstream [privacy policy](https://plumelauncher.xyz/privacy.html) documents services, permissions, and on-device data (this fork removes GitHub release update checks).
+Plume has no account, ads, or analytics and no server of its own. Settings, recent apps, and previews stay on the TV. Online requests support features in use, including GitHub release update checks against `abhaykrishnan44/Plume_Launcher`, Bing's daily wallpaper, optional Continue Watching posters, weather, Cue scores, and wallpaper/Aerial Views preview or video downloads; the upstream [privacy policy](https://plumelauncher.xyz/privacy.html) documents services, permissions, and on-device data.
 
 ## Contributing
 
