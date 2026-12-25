@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable
 import android.media.tv.TvContract
 import android.media.tv.TvInputInfo
 import android.media.tv.TvInputManager
+import android.net.Uri
 import android.view.View
 import android.widget.Toast
 import dev.plume.R
@@ -20,7 +21,19 @@ import dev.plume.home.focusKey
 import dev.plume.remote.Remap
 import java.lang.ref.WeakReference
 
-private const val TV_SETTINGS = "com.android.tv.settings"
+private val TV_SETTINGS = setOf("com.android.settings", "com.android.tv.settings")
+private val TV_SETTINGS_PREFIXES = listOf("com.amazon.android.settings", "com.amazon.tv.settings", "com.amazon.tv.quicksettings")
+private val STOCK_HOME = setOf(
+    "com.amazon.tv.launcher",
+    "com.amazon.firehomestarter",
+    "com.amazon.firelauncher",
+    "com.google.android.tvlauncher",
+    "com.google.android.apps.tv.launcherx",
+)
+
+/** The TV's own home, settings and quick-settings screens are not apps to launch from Plume. */
+internal fun isTvShell(pkg: String, systemApp: Boolean, homeApp: Boolean) =
+    pkg in TV_SETTINGS || pkg in STOCK_HOME || TV_SETTINGS_PREFIXES.any { pkg == it || pkg.startsWith("$it.") } || (systemApp && homeApp)
 
 /** HDMI tile icons by hdmiIcon key: brand marks (Simple Icons, CC0), the rest from Material Symbols (Apache 2.0). */
 private val HDMI_ICONS = mapOf(
@@ -68,8 +81,25 @@ internal fun isAudioDevice(name: String) = name.lowercase().let { n -> AUDIO_WOR
  */
 internal fun inRow(pkg: String, hidden: Set<String>, extra: Boolean = false) = (pkg in hidden) == extra
 
-/** A phone app the TV maker put on (no TV entry): All apps shows it only after Show mobile apps, the home row only when added. */
-internal fun isExtraApp(tvEntry: Boolean, systemApp: Boolean) = !tvEntry && systemApp
+/** Whether new installs join the home row; on by default. */
+internal fun autoAddApps(prefs: SharedPreferences) = prefs.getBoolean("auto_add_apps", true)
+
+/**
+ * The row_hidden value after a refresh: when [autoAdd] is off, non-extra packages that were not in [known] are
+ * hidden so a new install stays in All apps only. Known apps keep their state; with no baseline ([known] null)
+ * nothing is hidden.
+ */
+internal fun hideNewApps(hidden: Set<String>, known: Set<String>?, apps: List<Pair<String, Boolean>>, autoAdd: Boolean): Set<String> {
+    if (known == null || autoAdd) return hidden
+    return hidden + apps.filter { (pkg, extra) -> !extra && pkg !in known }.map { it.first }
+}
+
+/** Packages seen so far; a temporary launcher-entry removal must not make an existing app look new later. */
+internal fun addKnownApps(known: Set<String>?, current: Set<String>): Set<String> =
+    if (known == null) current else known + current
+
+/** A phone app the TV maker put on (no TV entry): All apps shows it only after Show mobile apps, the home row only when added. A preinstalled browser is still a TV app. */
+internal fun isExtraApp(tvEntry: Boolean, systemApp: Boolean, browser: Boolean = false) = !tvEntry && systemApp && !browser
 
 /**
  * Before the Sources list, an input with a signal or a CEC name was in the row without a pin. Once, on the update,
@@ -135,9 +165,17 @@ internal fun hasLauncherEntry(pm: PackageManager, pkg: String) =
 internal fun loadApps(pm: PackageManager, self: String): List<App> {
     fun query(category: String) = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(category), 0)
         .map { it.activityInfo to category }
+    val home = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+        .map { it.activityInfo.packageName }.toSet()
+    val browsers = pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")), 0)
+        .map { it.activityInfo.packageName }.toSet()
     return preferTvApps(query(Intent.CATEGORY_LEANBACK_LAUNCHER), query(Intent.CATEGORY_LAUNCHER)) { it.first.packageName }
-        .filter { (a, _) -> a.packageName != self && a.packageName != TV_SETTINGS }
+        .filter { (a, _) ->
+            val system = a.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0
+            a.packageName != self && !isTvShell(a.packageName, system, a.packageName in home)
+        }
         .map { (a, category) ->
+            val system = a.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0
             App(
                 a.packageName,
                 a.loadLabel(pm).toString(),
@@ -145,7 +183,7 @@ internal fun loadApps(pm: PackageManager, self: String): List<App> {
                     .setComponent(ComponentName(a.packageName, a.name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 a.loadIcon(pm),
                 load = { a.loadIcon(pm) },
-                extra = isExtraApp(category == Intent.CATEGORY_LEANBACK_LAUNCHER, a.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0),
+                extra = isExtraApp(category == Intent.CATEGORY_LEANBACK_LAUNCHER, system, a.packageName in browsers),
             )
         }
 }
@@ -181,6 +219,17 @@ internal fun hdmiInputs(context: Context): List<App> = try {
 internal fun appName(pm: PackageManager, label: Map<String, String>, p: String): String? = label[p] ?: try {
     pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString()
 } catch (e: PackageManager.NameNotFoundException) { null }
+
+/**
+ * A card's link, opened by the app that published the card ([pkg]) when that app takes it: Android gives a web link
+ * that names no app to the browser. Unchanged when the link names its app, or the publisher has no screen for it.
+ */
+internal fun Intent.inPublisher(pkg: String?, pm: PackageManager): Intent {
+    if (pkg == null || component != null || `package` != null || selector != null) return this
+    val screen = pm.queryIntentActivities(Intent(this).setPackage(pkg), PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo }
+        .firstOrNull { it.exported && it.permission == null } ?: return this
+    return Intent(this).setClassName(pkg, screen.name)
+}
 
 /**
  * Starts an app. With [from] and the animations on, the app opens out of that tile and the row settles

@@ -24,6 +24,7 @@ import dev.plume.cue.CueView
 import dev.plume.home.editable
 import dev.plume.theme.Prop
 import dev.plume.home.ink
+import dev.plume.home.showsFocus
 import dev.plume.home.style
 import dev.plume.ui.panelShadow
 import dev.plume.ui.label
@@ -130,7 +131,8 @@ internal fun MainActivity.panelFocus(v: View, radius: Int, help: String?, area: 
     val lit = plate(radius)
     v.isFocusable = true
     v.isClickable = true
-    v.setOnFocusChangeListener { _, focused ->
+    v.setOnFocusChangeListener { _, _ ->
+        val focused = showsFocus(v)
         v.background = if (focused) lit else null
         if (focused) ValueAnimator.ofInt(0, 255).apply {
             duration = 140

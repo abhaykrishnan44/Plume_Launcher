@@ -350,7 +350,8 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
                 val focusName = if (items != Items.ROW && nameMode == "focus") (t as? LinearLayout)?.getChildAt(1) else null
                 focusName?.visibility = View.INVISIBLE
                 val own = t.onFocusChangeListener
-                t.setOnFocusChangeListener { v, focused ->
+                t.setOnFocusChangeListener { v, _ ->
+                    val focused = showsFocus(v)
                     own.onFocusChange(v, focused)
                     focusName?.visibility = if (focused) View.VISIBLE else View.INVISIBLE
                     if (focused) lastApp = v
@@ -521,11 +522,11 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
                     label.setActive(true)
                     ink(label, appsInk) // the row's colour (see fitInk): one colour, not a new one under each tile
                 }
-                if (v.width > 0 && label.width > 0) place() else v.post { if (v.isFocused) place() }
+                if (v.width > 0 && label.width > 0) place() else v.post { if (showsFocus(v)) place() }
                 label.animate().alpha(if (dark) 0.85f else 1f).setDuration(look.focus.duration).start()
             } else {
                 ui.post {
-                    if (currentFocus?.parent !== host || editing) {
+                    if (currentFocus?.parent !== host || editing || setupDialog != null) {
                         label.animate().alpha(0f).setDuration(120).start()
                         label.setActive(false)
                     }
@@ -624,7 +625,7 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
         }
     }
 
-    /** Apps left out of the home row; they stay in All apps. New installs show until hidden. */
+    /** Apps left out of the home row; they stay in All apps. New installs join unless Add new apps to Home is off. */
     internal fun rowHiddenSet() = with(a) { prefs.getStringSet("row_hidden", emptySet())!! }
 
     internal fun putInRow(pkg: String, show: Boolean) {

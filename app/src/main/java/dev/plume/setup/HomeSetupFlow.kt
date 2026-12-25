@@ -35,6 +35,7 @@ import dev.plume.MainActivity.Companion.fakeSdk
 import dev.plume.R
 import dev.plume.cue.cancelCueAdb
 import dev.plume.home.App
+import dev.plume.home.repaintFocus
 import dev.plume.home.rimCard
 import dev.plume.settings.renderSettings
 import dev.plume.settings.settingsRow
@@ -305,7 +306,7 @@ internal fun MainActivity.donePopup(): Unit {
  * A card in the middle of the screen over the dimmed home screen, in the hold menus' colours.
  * [frosted] makes it Frosted glass whatever the Glass setting is, when there is a picture to blur.
  */
-internal fun MainActivity.homePopup(step: Int, title: String, body: String?, extra: View?, vararg buttons: Pair<String, () -> Unit>, frosted: Boolean = false) {
+internal fun MainActivity.homePopup(step: Int, title: String, body: String?, extra: View?, vararg buttons: Pair<String, () -> Unit>, frosted: Boolean = false, onClose: () -> Unit = {}) {
     setupDialog?.let { setupDialog = null; it.dismiss() } // replaced, not closed: the dismiss listener leaves the flow alone
     val frost = frosted && Backdrop.of(currentWallpaper()) != Backdrop.PLAIN
     val card: LinearLayout = if (frost || glassActive()) glassSurface(dp(20).toFloat()).also { box ->
@@ -354,8 +355,11 @@ internal fun MainActivity.homePopup(step: Int, title: String, body: String?, ext
         setupStep = 0
         homeTest = 0
         previewAt = -1
+        onClose()
+        if (!isDestroyed) repaintFocus()
     }
     setupDialog = dialog
+    repaintFocus() // before the dialog shows, so the two never look selected together
     dialog.show()
     card.getChildAt(card.childCount - buttons.size).requestFocus()
 }

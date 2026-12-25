@@ -314,7 +314,8 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
             watchTitle.isFocusable = false
             watchTitle.isSingleLine = true
             watchTitle.compoundDrawablePadding = dp(8)
-            watchTitle.setOnFocusChangeListener { _, focused ->
+            watchTitle.setOnFocusChangeListener { v, _ ->
+                val focused = showsFocus(v)
                 watchTitle.chip = focused
                 watchTitle.animate().alpha(if (focused) 1f else titleAlpha).setDuration(look.focus.duration).start()
                 showTitle()
@@ -340,7 +341,7 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
             val arrows = if (!cycle || ids.isEmpty()) null else LayerDrawable(ids.map { getDrawable(it)!!.mutate().apply { setTint(ink) } }.toTypedArray()).apply {
                 ids.indices.forEach { setLayerSize(it, c, c); setLayerGravity(it, Gravity.LEFT or Gravity.TOP); setLayerInset(it, it * (c + dp(4)), 0, 0, 0) }
                 setBounds(0, 0, ids.size * c + (ids.size - 1) * dp(4), c)
-                alpha = if (watchTitle.isFocused) 255 else 0
+                alpha = if (showsFocus(watchTitle)) 255 else 0
             }
             watchTitle.setCompoundDrawablesRelative(null, null, arrows, null)
             val side = if (cycle) dp(12) else 0
@@ -410,9 +411,7 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
             watchList = list
             cardSources = cards.sources
             cardCurrent = cards.current
-            for (uri in cards.ahead) if (posters.get(uri) == null && loading.add(uri)) posterIo.execute {
-                try { decodePoster(uri)?.let { posters.put(uri, it) } } catch (e: Exception) { android.util.Log.w("TvHome", "poster failed: $uri ($e)") } finally { loading.remove(uri) }
-            }
+            for (uri in cards.ahead) prefetchPoster(uri)
             if (cardsPage) pickCardsRows((settingsList.indexOfChild(currentFocus) - 1).coerceIn(0, CARDS_ROWS.size - 1)) // child 0 is the note
             if (inPlace) { // no wait for posters: each one fades in on its card when it is there
                 showTitle(fade = true)
@@ -477,7 +476,7 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
             if (overlay) coverApps(watchScroll.visibility == View.VISIBLE)
             watchTitle.visibility = titleVisibility(watchScroll.visibility)
             val rowY = if (overlay) 0f else ShowRows.drop(show, has, rowDrops(), rowOut, dropSpan(), dp(24).toFloat())
-            watchTitle.rowSlide(rowY, if (place.hidden) 0f else if (watchTitle.isFocused) 1f else titleAlpha, animate)
+            watchTitle.rowSlide(rowY, if (place.hidden) 0f else if (a.showsFocus(watchTitle)) 1f else titleAlpha, animate)
             watchScroll.rowSlide(rowY, if (place.hidden) 0f else 1f, animate)
             carousel?.dots?.let { it.visibility = watchScroll.visibility; it.rowSlide(rowY, if (place.hidden) 0f else 1f, animate) }
             settleAppsRow(animate)
@@ -723,7 +722,8 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
             prefs.edit().putLong("t_${p.pkg}", System.currentTimeMillis()).apply()
             val from = currentFocus?.takeIf { it.getTag(R.id.watchRow) is Prog }
             try {
-                startApp(Intent.parseUri(p.intent, Intent.URI_INTENT_SCHEME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), from)
+                val link = Intent.parseUri(p.intent, Intent.URI_INTENT_SCHEME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startApp(link.inPublisher(p.pkg, packageManager), from)
             } catch (e: Exception) {
                 p.pkg?.let { packageManager.getLeanbackLaunchIntentForPackage(it) }?.let { startApp(it, from) }
             }
@@ -740,23 +740,35 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
             }
             if (v.getTag(R.id.poster_loaded) == uri) return
             posters.get(uri)?.let { showPoster(v, uri, it); return }
-            if (!loading.add(uri)) return // already on its way: posterArrived fills this card when it lands
-            posterIo.execute {
-                val bmp = try {
-                    decodePoster(uri)
-                } catch (e: Exception) {
-                    android.util.Log.w("TvHome", "poster failed: $uri ($e)") // retried by retryPosters()
-                    null
-                } finally {
-                    loading.remove(uri)
-                } ?: return@execute
-                posters.put(uri, bmp)
-                ui.post { posterArrived(uri) }
-            }
+            prefetchPoster(uri, notify = true)
         }
     }
 
-    private fun decodePoster(uri: String) = if (posterWide > 0) a.decode(uri, posterWide, exact = true) else a.decode(uri)
+    /** Loads [uri] on a poster thread without holding the row or its screen; the main-thread result is picked up weakly. */
+    private fun prefetchPoster(uri: String, notify: Boolean = false) {
+        if (a.posters.get(uri) != null || !loading.add(uri)) return
+        val ctx = a.applicationContext
+        val wide = posterWide
+        val cache = a.posters
+        val load = loading
+        val handler = Handler(Looper.getMainLooper())
+        val rowRef = WeakReference(this)
+        a.posterIo.execute {
+            val bmp = try {
+                if (wide > 0) ctx.decode(uri, wide, exact = true) else ctx.decode(uri)
+            } catch (e: Exception) {
+                android.util.Log.w("TvHome", "poster failed: $uri ($e)") // retried by retryPosters()
+                null
+            } finally {
+                load.remove(uri)
+            } ?: return@execute
+            cache.put(uri, bmp)
+            if (notify) handler.post {
+                val row = rowRef.get() ?: return@post
+                if (!row.a.isDestroyed) row.posterArrived(uri)
+            }
+        }
+    }
 
     /** A poster is in the cache: each card that wants it shows it, whichever load fetched it. */
     internal fun posterArrived(uri: String) {

@@ -7,6 +7,8 @@ import android.content.pm.PackageInstaller
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.SpannableString
 import android.text.style.BulletSpan
@@ -28,19 +30,20 @@ import dev.plume.settings.unlock
 import dev.plume.setup.homePopup
 import dev.plume.ui.label
 import dev.plume.ui.dp
+import dev.plume.ui.openStream
 import org.json.JSONObject
 import java.io.File
+import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
  * Once after an update: the first six CHANGELOG.md entries of this version, so put the best ones first.
  * The card shows each entry's bold headline and the sentence after it; See all changes shows the rest.
- * Closing it counts as reading the notes, which clears the dot on the Plume settings icon.
+ * Closing it counts as reading the notes, which clears the dot on the Plume settings icon. Opening it does not: a second
+ * Home screen can cover this one just after an update, and it must show the card too.
  */
 internal fun MainActivity.whatsNewCard() {
-    prefs.edit().putString("seen_notes", myVersion()).apply()
-    updateBadge()
     val notes = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         getString(R.string.whats_new).split('\n').filter { !it.startsWith("#") }.take(6).forEach {
@@ -60,7 +63,12 @@ internal fun MainActivity.whatsNewCard() {
         getString(R.string.see_all_changes) to {
             setupDialog?.dismiss()
             unlock { openLauncherSettings(R.string.updates); showUpdates() }
-        }, frosted = true)
+        }, frosted = true, onClose = {
+            notesCard = null
+            prefs.edit().putString("seen_notes", myVersion()).apply()
+            updateBadge()
+        })
+    notesCard = setupDialog
 }
 
 internal fun MainActivity.myVersion() = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
@@ -86,9 +94,14 @@ internal fun MainActivity.checkUpdate(force: Boolean) {
     if (checking || !force && System.currentTimeMillis() - prefs.getLong("upd_time", 0) < 24 * 3600_000L) return
     checking = true
     if (force) renderSettings(R.string.updates)
+    val appContext = applicationContext
+    val homePrefs = prefs
+    val handler = ui
+    val activityRef = WeakReference(this)
     io.execute {
         val found = try {
-            val release = getJson("https://api.github.com/repos/$REPO/releases/latest")
+            val release = JSONObject(appContext.openStream("https://api.github.com/repos/$REPO/releases/latest")
+                .use { it.readBytes().decodeToString() })
             release.getString("tag_name").removePrefix("v") to apkUrlFromRelease(release)
         } catch (e: Exception) {
             android.util.Log.w("Plume", "update check failed ($e)")
@@ -96,7 +109,7 @@ internal fun MainActivity.checkUpdate(force: Boolean) {
         }
         val latest = found?.first
         if (latest != null) {
-            prefs.edit().apply {
+            homePrefs.edit().apply {
                 putString("upd_ver", latest)
                 putLong("upd_time", System.currentTimeMillis())
                 val apkUrl = found.second
@@ -104,19 +117,20 @@ internal fun MainActivity.checkUpdate(force: Boolean) {
                 apply()
             }
         }
-        ui.post {
-            if (isDestroyed) return@post
-            checking = false
-            val ver = availableUpdate()
-            if (ver != null && (force || prefs.getString("upd_told", null) != ver)) {
-                prefs.edit().putString("upd_told", ver).apply()
-                if (!force) toast(getString(R.string.update_available_toast, ver), long = true)
+        handler.post {
+            val activity = activityRef.get() ?: return@post
+            if (activity.isDestroyed) return@post
+            activity.checking = false
+            val ver = activity.availableUpdate()
+            if (ver != null && (force || activity.prefs.getString("upd_told", null) != ver)) {
+                activity.prefs.edit().putString("upd_told", ver).apply()
+                if (!force) activity.toast(activity.getString(R.string.update_available_toast, ver), long = true)
             } else if (force) {
-                toast(if (latest == null) getString(R.string.update_check_failed) else getString(R.string.up_to_date_toast))
+                activity.toast(activity.getString(if (latest == null) R.string.update_check_failed else R.string.up_to_date_toast))
             }
-            updateBadge()
+            activity.updateBadge()
             // A background check only refreshes the badge; re-rendering updates would replace whichever settings page is open.
-            if (force && settingsScrim.visibility == View.VISIBLE) renderSettings(R.string.updates)
+            if (force && activity.settingsScrim.visibility == View.VISIBLE) activity.renderSettings(R.string.updates)
         }
     }
 }

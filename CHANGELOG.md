@@ -22,6 +22,9 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - Hold **OK** on an app or a show to open **Plume settings** from any theme.
 - The help QR code on the Home setup screen opens the setup guide on the Plume website.
 - Fixed: an icon pack you selected could be lost when an app updated at the same moment.
+- Fixed: a photo you selected as wallpaper could be missing after the TV restarted.
+- Fixed: a show in **Continue Watching** could open in the browser. It now opens in its own app.
+- Fixed: an app that you turned off in **From apps** also lost its channels. **From apps** now changes Watch Next only. To hide a channel, select **Channels**.
 
 ## 1.8
 

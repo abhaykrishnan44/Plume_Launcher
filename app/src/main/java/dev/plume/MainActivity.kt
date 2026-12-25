@@ -137,12 +137,16 @@ import dev.plume.home.App
 import dev.plume.home.fitInk
 import dev.plume.home.iconShadow
 import dev.plume.home.ink
+import dev.plume.home.showsFocus
 import dev.plume.home.style
 import dev.plume.home.tile
 import dev.plume.home.Watch
 import dev.plume.home.fetchWeather
 import dev.plume.home.hdmiInputs
 import dev.plume.home.changesAppList
+import dev.plume.home.addKnownApps
+import dev.plume.home.autoAddApps
+import dev.plume.home.hideNewApps
 import dev.plume.home.hasLauncherEntry
 import dev.plume.home.loadApps
 import dev.plume.home.CardSource
@@ -165,6 +169,7 @@ import dev.plume.wallpaper.wallpaperPickerOpen
 import dev.plume.wallpaper.returnTo
 import dev.plume.wallpaper.glassSurface
 import dev.plume.wallpaper.finishPhotoPreview
+import dev.plume.wallpaper.fromMediaStore
 import dev.plume.wallpaper.PhotoPreview
 import dev.plume.wallpaper.photoEvery
 import dev.plume.wallpaper.photoAtKey
@@ -241,7 +246,8 @@ class MainActivity : Activity() {
     }
     private val refreshIfDirty = Runnable { if (appsDirty && !homeApps.editing) refreshApps() } // not while a tile is being moved: onResume catches up
 
-    private val rowFocus = ViewTreeObserver.OnGlobalFocusChangeListener { _, now ->
+    private val rowFocus = ViewTreeObserver.OnGlobalFocusChangeListener { was, now ->
+        if (now === isl.cue) focusRef(was)?.let { isl.cueFrom = it }
         val out = ShowRows.slidesIn(homeCards.rowShow(), onCard = now?.getTag(R.id.watchRow) is Prog, onTitle = now != null && now === homeCards.title)
         if (out != homeCards.rowOut) { homeCards.rowOut = out; homeCards.placeRow(animate = true) }
     }
@@ -374,7 +380,7 @@ class MainActivity : Activity() {
             }
             decor.viewTreeObserver.addOnDrawListener(listener)
         }
-        glass = GlassLayer(this)
+        glass = GlassLayer(this) { showsFocus(it) }
         layout.root?.addView(glass, 3, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         videoWallpaper = VideoWallpaper(findViewById<SurfaceView>(R.id.videoWallpaper),
             { layout.wallpaper?.alpha = 0f },
@@ -435,7 +441,8 @@ class MainActivity : Activity() {
             // Lit, the icon sits on its ring, so it takes the theme colour; otherwise it's on the wallpaper (see fitInk).
             // Under the ring, the icon's shadow (see iconShadow); empty until fitInk.
             background = LayerDrawable(arrayOf(ColorDrawable(Color.TRANSPARENT), ring))
-            setOnFocusChangeListener { v, focused ->
+            setOnFocusChangeListener { v, _ ->
+                val focused = showsFocus(v)
                 if (focused) homeTop.last = v
                 (background as LayerDrawable).getDrawable(0).alpha = if (focused) 0 else 255 // on its disc it needs none
                 // With glass a lit icon sits on a glass disc: the frost, its light and the wallpaper's tint.
@@ -449,6 +456,10 @@ class MainActivity : Activity() {
             }
             setOnClickListener { action() }
             setOnLongClickListener { if (!holdFired) fireHold(this); true } // hold OK: edit the bar
+        }
+        layout.vpnIndicator?.apply {
+            background = LayerDrawable(arrayOf(ColorDrawable(Color.TRANSPARENT)))
+            setColorFilter(fg)
         }
         isl.setUp()
         if (allAppsIntent(intent) || intent.getBooleanExtra(Remap.OPEN_RECENT_APPS, false) || fakeSetup(intent)) {
@@ -493,6 +504,7 @@ class MainActivity : Activity() {
             return
         }
         resumed = true
+        notesCard?.let { if (!notesUnseen()) it.dismiss() } // closed on another Home screen (see whatsNewCard)
         isl.start()
         CueOverlay.home(true)
         dev.plume.home.AppRowOverlay.close()
@@ -651,6 +663,7 @@ class MainActivity : Activity() {
     // doesn't sends us to the background.
 
     internal var setupDialog: Dialog? = null
+    internal var notesCard: Dialog? = null
     internal var setupStep = 0 // 1 role dialog open, 2 Accessibility settings open, 3 App info open
     internal var homeTest = 0 // the way being checked (1 role, 2 service) while waiting for a Home press
     internal var leftDuringTest = false
@@ -728,6 +741,7 @@ class MainActivity : Activity() {
             allApps.visibility == View.VISIBLE && recents.isOpen && homeApps.animationsOn() && ValueAnimator.areAnimatorsEnabled() ->
                 recentWindows.leave { if (recents.isOpen) closeAllApps() }
             allApps.visibility == View.VISIBLE -> closeAllApps()
+            isl.cue.isFocused -> isl.back()
         }
     }
 
@@ -857,7 +871,7 @@ class MainActivity : Activity() {
     internal var folderRetries = 0
 
     internal val folderRetryTask = Runnable {
-        if (!isDestroyed && folderPending && currentWallpaper().startsWith("folder:")) {
+        if (!isDestroyed && folderPending && fromMediaStore(currentWallpaper())) {
             loadWallpaper()
         }
     }
@@ -865,7 +879,7 @@ class MainActivity : Activity() {
     internal val photoObserver by lazy {
         object : ContentObserver(ui) {
             override fun onChange(selfChange: Boolean) {
-                if (!isDestroyed && folderPending && currentWallpaper().startsWith("folder:")) {
+                if (!isDestroyed && folderPending && fromMediaStore(currentWallpaper())) {
                     loadWallpaper()
                 }
             }
@@ -1036,6 +1050,7 @@ class MainActivity : Activity() {
         iconShadow(wifi) // the shadow takes the new picture's shape
         // Dim only the icon: the focus ring is the background and should stay full strength.
         wifi.imageAlpha = if (caps == null) 90 else 255
+        homeTop.showVpn(caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
     }
 
     internal fun openSettings(action: String, data: Uri? = null) {
@@ -1134,6 +1149,18 @@ class MainActivity : Activity() {
                 // Once: extra apps leave the home row. row_hidden lists the extras put back in from now on.
                 if (!activity.prefs.getBoolean("extras_moved", false)) activity.prefs.edit().putBoolean("extras_moved", true)
                     .putStringSet("row_hidden", activity.homeApps.rowHiddenSet() - list.filter { it.extra }.map { it.pkg }.toSet()).apply()
+                // New installs stay out of the row while Add new apps to Home is off, but known apps keep their state.
+                val known = activity.prefs.getStringSet("apps_known", null)
+                val current = list.map { it.pkg }.toSet()
+                val nextKnown = addKnownApps(known, current)
+                val hidden = activity.homeApps.rowHiddenSet()
+                val nextHidden = hideNewApps(hidden, known, list.map { it.pkg to it.extra }, autoAddApps(activity.prefs))
+                if (known != nextKnown || nextHidden != hidden) {
+                    val edit = activity.prefs.edit()
+                    if (known != nextKnown) edit.putStringSet("apps_known", nextKnown)
+                    if (nextHidden != hidden) edit.putStringSet("row_hidden", nextHidden)
+                    edit.apply()
+                }
                 activity.apps = list
                 MainActivity.APPS = list
                 activity.sources = inputs
@@ -1388,10 +1415,20 @@ class MainActivity : Activity() {
     internal fun refreshWeather() {
         if (prefs.getString("weather", "off") == "off") return
         if (System.currentTimeMillis() - prefs.getLong("wx_time", 0) < 25 * 60_000L) return
+        val appContext = applicationContext
+        val homePrefs = prefs
+        val handler = ui
+        val activityRef = WeakReference(this)
         io.execute {
             try {
-                if (!fetchWeather(prefs, ::getJson)) return@execute
-                ui.post { if (!isDestroyed) showWeather() }
+                val fetch: (String) -> JSONObject = { url ->
+                    JSONObject(appContext.openStream(url).use { it.readBytes().decodeToString() })
+                }
+                if (!fetchWeather(homePrefs, fetch)) return@execute
+                handler.post {
+                    val activity = activityRef.get() ?: return@post
+                    if (!activity.isDestroyed) activity.showWeather()
+                }
             } catch (e: Exception) {
                 android.util.Log.w("TvHome", "weather failed ($e)") // keep the last reading; next tick retries
             }
@@ -1472,7 +1509,7 @@ class MainActivity : Activity() {
         val ROW_ART = mapOf(R.string.row_size to "size", R.string.row_position to "position")
         val ROW_ICONS = mapOf(
             R.string.theme to R.drawable.ms_contrast, R.string.theme_pack to R.drawable.ms_palette, R.string.glass to R.drawable.ms_blur_on, R.string.app_animations to R.drawable.ms_open_in_full,
-            R.string.edit_apps_row to R.drawable.ms_swap_horiz, R.string.apps_in_row to R.drawable.ms_checklist, R.string.sort_apps to R.drawable.ms_sort,
+            R.string.edit_apps_row to R.drawable.ms_swap_horiz, R.string.apps_in_row to R.drawable.ms_checklist, R.string.auto_add_apps to R.drawable.ms_apps, R.string.sort_apps to R.drawable.ms_sort,
             R.string.icon_style to R.drawable.ms_apps, R.string.icon_pack to R.drawable.ms_apps, R.string.row_size to R.drawable.ms_format_size, R.string.app_names to R.drawable.ms_label,
             R.string.row_position to R.drawable.ms_format_align_left,
             R.string.show_row to R.drawable.ms_visibility, R.string.apps_when_hidden to R.drawable.ms_vertical_align_bottom, R.string.row_name to R.drawable.ms_edit,
@@ -1509,7 +1546,7 @@ class MainActivity : Activity() {
             R.string.section_lock to R.string.help_lock,
             R.string.updates to R.string.help_updates,
             R.string.weather_location to R.string.help_location,
-            R.string.edit_apps_row to R.string.help_rearrange, R.string.apps_in_row to R.string.help_choose_apps,
+            R.string.edit_apps_row to R.string.help_rearrange, R.string.apps_in_row to R.string.help_choose_apps, R.string.auto_add_apps to R.string.help_auto_add_apps,
             R.string.sort_apps to R.string.help_order, R.string.icon_style to R.string.help_icon_style, R.string.icon_pack to R.string.help_icon_pack, R.string.row_size to R.string.help_row_size,
             R.string.apps_when_hidden to R.string.help_apps_when_hidden, R.string.row_name to R.string.help_row_name,
             R.string.show_icons to R.string.help_show_icons,

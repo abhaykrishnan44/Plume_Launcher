@@ -88,14 +88,21 @@ Bundled pack reference geometry at 960×540 dp:
   (apps uses 9 dp), 8 dp gaps, first shown icon margin 0; hold OK enters
   in-place edit mode with a tray panel; icons have localized
   `contentDescription`.
+- **VPN status (existing):** a small non-focusable `ic_vpn` indicator
+  (`vpnIndicator`, 16×36 dp view, 12 dp glyph, 2 dp side padding) sits
+  immediately after the Wi-Fi/Ethernet icon when the default network reports
+  `TRANSPORT_VPN`; it is `GONE` otherwise and when the network icon is not on
+  the bar. It follows the bar's adaptive ink and wallpaper shadow, is not a
+  top-bar key, and is not focusable or editable.
 - **Implementation and source:** `HomeBuilder.kt:170-176`,
-  `home/TopRow.kt:39-523`, `home/TopBar.kt:7-41`,
-  `res/layout/home_top_icons.xml`.
+  `home/TopRow.kt:39-561`, `home/TopBar.kt:7-44`,
+  `res/layout/home_top_icons.xml`, `res/drawable/ic_vpn.xml`.
 - **Preferred/supported dimensions:**
 
 | Part | Value |
 |---|---|
 | Icon cell | 36 × 36 dp; ≈20 dp glyph; 8 dp gap |
+| VPN indicator | 16 × 36 dp beside the network icon; 12 dp glyph; shown only with active VPN |
 | Shown count | Max 5; first five kept; `plume` forced into last slot if displaced |
 | Focus | Hardcoded 1.15×, 160 ms decelerate |
 | Edit tray | Min width 360 dp; padding 20/14 dp; 40 × 40 dp tray icons with 8 dp gaps; top at icon bottom + 8 dp, end-aligned |
@@ -137,6 +144,13 @@ Bundled pack reference geometry at 960×540 dp:
 Icon styles are user settings: `mono`, `colour`, `banner`, `bannermono`
 (`Tiles.kt:41-49,96-197`). Banner styles use 16:9 app/uploaded/icon-pack art,
 center-cropped; missing/too-small system banners fall back to the normal tile.
+
+**Home membership.** An app is on Home unless it was removed with **Choose apps**
+(`row_hidden`); extra apps start out of the row. **Add new apps to Home**
+(`auto_add_apps`, default on) applies only to newly discovered packages: when
+off, newly installed non-extra apps are added to `row_hidden` and appear only in
+All apps. Existing apps keep their shown/hidden state, including apps that are
+temporarily missing from the launcher list.
 
 **Icon column (`items: "column"` with `iconSize`).** Each app is one full-width
 line: an `iconSize` dp square tile, 8 dp start inset, 4 dp above and below (line
@@ -217,6 +231,8 @@ the existing column behaviour.
 
 - **Purpose:** Continue Watching / Watch Next cards row with posters, progress,
   titles, metadata, and source switching.
+- **Opening a card:** the link opens in the app that published the card when that app takes it. Any other link goes to
+  the app Android picks. If nothing starts, the publisher's own home screen opens.
 - **Supported presentations (existing):**
 
 | Property | Values | Behaviour |
@@ -334,7 +350,14 @@ once at the wide panel's art width (RGB_565) and centre-cropped for both shapes.
   While focused, Up/Down moves rows (marks, seek bar, actions); Down from last
   row leaves to the apps/cards box under the Cue (`navFlow` rules 3–4, never
   the bar), else apps entry → cards → hidden overlay reveal; Left/Right moves
-  cells/seeks; OK activates; Back handled by Home/overlay flow. No scale.
+  cells/seeks; OK activates; Back returns focus to where it was before Cue
+  (`homeFallback` when that is gone) and closes the tile. No scale. The selected
+  button is a solid pill of the ink with a white or near-black mark; on Clear
+  glass the pill takes `inkBehind`'s colour.
+- **Stable selection:** while open, Cue keeps its item, row and button by
+  identity (`CueItem.key`, `CueAction.id`), on Home and over apps. New items only
+  get a mark. If the item or button goes away, no button is selected and the next
+  key only selects one.
   Automatic peeks are announced for accessibility.
 - **Theme configuration:** **No component properties.** Only node layout
   props/gravity/margin and global style tokens affecting card/glass surface and
@@ -395,6 +418,7 @@ These reuse the look/glass system but are not placed or sized by the theme.
 | **Recent Apps** | `allapps/RecentApps.kt`, `RecentWindows.kt` | Window width `min(45% container, 80% height)`; height 44 dp bar + `(width−16) × 9/16` + inset; side scale 0.78; gap `gridGap`; 300 ms glide; Clear all pill | Fixed formulas/scale; bare-wallpaper title; no theme keys |
 | **Launcher Settings** | `activity_main.xml:100-167`, `settings/` | Fixed 440 dp panel over `#99000000` scrim; padding 28/40/40/16; 24 sp title; rows 56/68 dp min, title 16 sp, value 15 sp, icon 24 dp; help max 3 lines; focus plate fade 140 ms | Fixed width/type/padding/focus; not theme-configurable |
 | **Menus / popup / hold** | `home/HoldMenus.kt:190-225`, `settings/Rows.kt` | Glass radius 14 dp or solid radius 12 dp; padding 6 dp; row min height 40 dp; width `[anchor, max(anchor,360)]`; first row focused; anchored 8 dp above/below; Back/outside dismisses | 40 dp rows below 48 dp target; top-bar edit tray separate (min 360 dp); not layout nodes |
+| **Dialogs** | `homePopup()` in `setup/HomeSetupFlow.kt` | Setup, Cue access, What's new, Recent previews; solid radius 16 dp or glass radius 20 dp over a dimmed Home; 480/600 dp wide | While one is open the focused view behind it is drawn at rest (`showsFocus()`), keeps the real focus, and lifts again when the dialog closes. Hold menus keep their tile lifted |
 | **Cue overlay** | `cue/CueOverlay.kt` | Solid-tint alert card over apps; opened with Up while visible; idle/Back closes; not focusable at rest | Separate styling from Home Cue; not theme-layout controlled |
 | **Shared primitives** | `style()`, `tile()`, `appTile()`, `SnapScrollView`, `FittingLabel`, `GlassLayer`, `pill()` | Focus lift/rise, translationZ 14 dp; scroll glide 150 ms; marquee 28 dp/s with 1000 ms pauses, min 900 ms; glass frost 320×180 / clear 960×540; pill padding 18/8 or 14/6 | Fixed internals; new cache-affecting tokens must enter cache keys |
 

@@ -43,10 +43,10 @@ internal fun MainActivity.fitInk() {
     val top = layout.clock.inkViews
     val topInk = inkBehind(top)
     for (v in top) ink(v, topInk, fade = true)
-    val icons = topIcons()
+    val icons = topIcons() + listOfNotNull(layout.vpnIndicator)
     iconInk = inkBehind(icons)
     for (v in icons) {
-        if (!v.isFocused) v.setColorFilter(iconInk)
+        if (!showsFocus(v)) v.setColorFilter(iconInk)
         iconShadow(v)
     }
     val names = layout.nameRow?.let { row -> (0 until row.childCount).map { row.getChildAt(it) as TextView } }.orEmpty()
@@ -101,7 +101,7 @@ internal fun MainActivity.iconShadow(v: ImageView) {
         maskFilter = BlurMaskFilter(blur.toFloat(), BlurMaskFilter.Blur.NORMAL)
     })
     shape.recycle()
-    layers.setDrawable(0, BitmapDrawable(resources, mask).apply { alpha = if (v.isFocused) 0 else 255 })
+    layers.setDrawable(0, BitmapDrawable(resources, mask).apply { alpha = if (showsFocus(v)) 0 else 255 })
     val inset = v.paddingLeft - blur
     layers.setLayerInset(0, inset, inset, inset, inset)
 }
