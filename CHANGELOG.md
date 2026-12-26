@@ -16,15 +16,23 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 
 ## Unreleased
 
-- **Theme packs.** Give your home screen a new layout. Select **Style → Theme pack**, then select **Rail** or **Wall**.
-- **Rail** puts your apps in a column on the left. **Continue Watching** sits on the right.
-- **Wall** shows your apps in a grid. Press Down to see **Continue Watching**.
-- Hold **OK** on an app or a show to open **Plume settings** from any theme.
-- The help QR code on the Home setup screen opens the setup guide on the Plume website.
+## 1.8.1
+
+### New
+- **Fork updates.** Plume checks `abhaykrishnan44/Plume_Launcher` releases and installs APK updates directly from **Plume settings → Updates**.
+- **Add new apps to Home.** Turn off **Apps row → Add new apps to Home** to keep new installs in **All apps** only.
+- **Floating app row overlay.** Broadcast `dev.plume.RECENT_OVERLAY` over other apps to show your themed Home app row.
+- **Single-press Home toggle.** Press Home on Plume Home to open **All apps**; press Home again to return.
+- **Aerial Views previews & cycling.** Browse compressed video thumbnails, auto-cycle downloaded videos, and see a badge on downloaded scenes.
+- **VPN status icon.** See a VPN icon beside the network icon when a VPN is active.
+
+### Fixes
+- **Root Switcher force-stop.** Close apps cleanly from **Recent apps** and sync external Hold-Back force-closes.
+- **Memory & pre-unlock Home.** Weak-reference recreated screens in background work and bind **Home button** before user unlock.
+- **Cue, Continue Watching, & focus.** Close Cue on Back, open cards in the publishing app, scope **From apps** to Watch Next, and rest Home behind dialogs.
+- **Network panel.** The top-bar Wi-Fi button opens Android TV's **Network and internet** panel directly.
 - Fixed: an icon pack you selected could be lost when an app updated at the same moment.
 - Fixed: a photo you selected as wallpaper could be missing after the TV restarted.
-- Fixed: a show in **Continue Watching** could open in the browser. It now opens in its own app.
-- Fixed: an app that you turned off in **From apps** also lost its channels. **From apps** now changes Watch Next only. To hide a channel, select **Channels**.
 
 ## 1.8
 
