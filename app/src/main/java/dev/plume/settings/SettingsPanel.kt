@@ -60,7 +60,6 @@ import dev.plume.theme.Prop
 import dev.plume.theme.THEME_FAILS
 import dev.plume.theme.THEME_PACK
 import dev.plume.theme.nextThemePack
-import dev.plume.theme.themePacks
 import dev.plume.home.component
 import dev.plume.home.clockSize
 import dev.plume.home.fitInk
@@ -215,11 +214,7 @@ internal fun MainActivity.closeLauncherSettings() {
  */
 internal fun MainActivity.renderSettings(at: Int = 0) {
     val theme = prefs.getString("theme", "light")!!
-    // The bundled packs the Theme pack row steps through; only a valid pack can be chosen, so a
-    // rejected pack never reaches the pref. The name shown is the pack actually loaded.
-    val packs = themePacks(assets.list("themes")?.toList().orEmpty(), themeVocab()) { id ->
-        assets.open("themes/$id/theme.json").use { it.readBytes() }
-    }
+    val packs = installedThemePacks
     val packName = packs.firstOrNull { it.id == homePack.id }?.name ?: homePack.name
     val sort = prefs.getString("sort", "manual")!!
     val hidden = prefs.getStringSet("hidden_watch", emptySet())!!.size
@@ -311,8 +306,11 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
         R.string.glass to { d ->
             val specs = if (isVideoWallpaperChoice(currentWallpaper())) GLASS_SPECS - CLEAR else GLASS_SPECS
             prefs.edit().putString("glass_style", glassKey(specs.step(glassSpec().let { if (it in specs) it else FROSTED }, d))).apply()
-            // Clear's sharp picture is made only while Clear is the style: load the wallpaper again to make it.
-            if (glassSpec() == CLEAR && sharpPixels == null && Backdrop.of(currentWallpaper()) == Backdrop.PICTURE) loadWallpaper()
+            // Glass bitmaps are built only while Glass is enabled; reload the wallpaper when turning it on.
+            val spec = glassSpec()
+            val backdrop = Backdrop.of(currentWallpaper())
+            if ((spec == CLEAR && sharpPixels == null && backdrop == Backdrop.PICTURE) ||
+                (spec != null && glassPixels == null && backdrop != Backdrop.PLAIN)) loadWallpaper()
             else applyGlass()
             renderSettings(R.string.glass)
         },
@@ -512,9 +510,12 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
     // The wallpaper has its own page of pictures; the photo timer and the shows sources live there too.
     if (at in WALLPAPER_KEYS) return pickWallpaper(dark)
     // In the order things sit on the home screen, top to bottom, then the TV itself.
+    val hasMultiplePacks = packs.count { it.valid } > 1
     val sections = listOf(
-        Triple(R.string.section_style, "${rows[R.string.theme]!!.second} · $packName · ${getString(glassName())}",
-            listOf(R.string.theme, R.string.theme_pack, R.string.glass, R.string.app_animations)),
+        Triple(R.string.section_style,
+            if (hasMultiplePacks) "${rows[R.string.theme]!!.second} · $packName · ${getString(glassName())}"
+            else "${rows[R.string.theme]!!.second} · ${getString(glassName())}",
+            listOfNotNull(R.string.theme, R.string.theme_pack.takeIf { hasMultiplePacks }, R.string.glass, R.string.app_animations)),
         Triple(R.string.section_app_row, "${rows[R.string.apps_in_row]!!.second} · ${rows[R.string.row_position]!!.second}",
             listOf(R.string.edit_apps_row, R.string.apps_in_row, R.string.auto_add_apps, R.string.sort_apps, R.string.icon_style, R.string.icon_pack, R.string.row_size, R.string.app_names, R.string.row_position)),
         // "When hidden" only means something once the row can hide.

@@ -283,7 +283,9 @@ internal fun MainActivity.loadWallpaper(decodedUpload: Bitmap? = null) {
     val homePrefs = prefs
     val deckRef = deck
     val groundColor = ground
-    val clearGlass = glassSpec() == CLEAR
+    val activeGlass = glassSpec()
+    val wantGlass = activeGlass != null
+    val clearGlass = activeGlass == CLEAR
     val handler = ui
     val activityRef = WeakReference(this)
     val allowedUpload = decodedUpload
@@ -302,8 +304,8 @@ internal fun MainActivity.loadWallpaper(decodedUpload: Bitmap? = null) {
                 null
             } else null
         }
-        // Kept even with glass off, so turning it on needs no second decode.
-        val screen = bmp?.let { glassScreen(it, groundColor) }
+        // Skip glass downsampling when Glass is off; turning Glass back on triggers a reload.
+        val screen = if (wantGlass) bmp?.let { glassScreen(it, groundColor) } else null
         val sharp = if (bmp != null && !video && clearGlass) glassSharp(bmp, groundColor) else null
         val thumb = bmp?.let { Bitmap.createScaledBitmap(it, 64, maxOf(1, 64 * it.height / it.width), true) }
         // Nothing reads the pixels from here on: keep the picture in graphics memory only, not once more in the process.
@@ -852,8 +854,10 @@ internal fun videoFrames(video: File, w: Int, h: Int): List<Bitmap> {
         r.setDataSource(video.path)
         val ms = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
         val at = android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-        (0L..ms step 4000L).take(30).mapNotNull { t ->
-            val f = if (Build.VERSION.SDK_INT >= 27) r.getScaledFrameAtTime(t * 1000, at, w * 4, h * 4) else r.getFrameAtTime(t * 1000, at)
+        val count = 8
+        val step = if (ms > 0L) maxOf(4000L, ms / count) else 4000L
+        (0L..ms step step).take(count).mapNotNull { t ->
+            val f = if (Build.VERSION.SDK_INT >= 27) r.getScaledFrameAtTime(t * 1000, at, w, h) else r.getFrameAtTime(t * 1000, at)
             f?.let { Bitmap.createScaledBitmap(it, w, h, true).also { s -> if (s !== it) it.recycle() } }
         }
     } catch (e: Exception) {

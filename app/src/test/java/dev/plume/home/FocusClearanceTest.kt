@@ -66,39 +66,6 @@ class FocusClearanceTest {
         check("classic", "card", "across=$across", cardW, cardW / 2, partLift(lift, CARD_LIFT), g, rise)
     }
 
-    @Test fun railTilesStayInsideTheScrollerBleed() {
-        val s = styleOf("rail")
-        val gap = s.space.gridGap
-        val g = gap.toFloat()
-        val lift = s.focus.lift
-        val rise = s.focus.rise
-
-        // Rail's apps are one column, its 300 dp box capped at a Largest tile.
-        val colW = itemWidth(300, 1, gap, (REF_ROW_DP - gap * (LARGEST_TILES - 1)) / LARGEST_TILES, 0).toFloat()
-        check("rail", "icon", "column", colW, 76f, lift, g, rise)
-        check("rail", "banner", "column", colW, colW * 9 / 16, partLift(lift, BANNER_LIFT), g, rise)
-
-        val across = fitAcross(604, 180, gap, 4)
-        val cardW = (604 - g * (across - 1)) / across
-        check("rail", "card", "across=$across", cardW, cardW / 2, partLift(lift, CARD_LIFT), g, rise)
-    }
-
-    @Test fun wallTilesStayInsideTheScrollerBleed() {
-        val s = styleOf("wall")
-        val gap = s.space.gridGap
-        val g = gap.toFloat()
-        val lift = s.focus.lift
-        val rise = s.focus.rise
-
-        val gridW = (880 - g * 5) / 6
-        check("wall", "icon", "grid6", gridW, 76f, lift, g, rise)
-        check("wall", "banner", "grid6", gridW, gridW * 9 / 16, partLift(lift, BANNER_LIFT), g, rise)
-
-        val across = fitAcross(880, 180, gap, 4)
-        val cardW = (880 - g * (across - 1)) / across
-        check("wall", "card", "across=$across", cardW, cardW / 2, partLift(lift, CARD_LIFT), g, rise)
-    }
-
     /** The caps hold for any style the parser accepts, not just the bundled packs. */
     @Test fun extremeStylesStayInsideTheScrollerBleed() {
         // Real shapes: Standard and Largest icon tiles, a Rail column tile and banner, a card.

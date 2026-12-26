@@ -79,13 +79,19 @@ internal class RecentApps(private val a: MainActivity, private val frame: AllApp
         if (!isOpen) back = a.currentFocus?.let { WeakReference(it) to (it.tag as? String) }
         val opening = !isOpen
         isOpen = true
-        val running = a.homeApps.sortedApps().filter { app ->
-            !app.pkg.startsWith(HDMI) && runCatching {
-                (a.packageManager.getApplicationInfo(app.pkg, 0).flags and ApplicationInfo.FLAG_STOPPED) == 0
-            }.getOrDefault(true)
-        }
-        val list = recentApps(running,
-            removed = { a.prefs.getLong("r_${it.pkg}", 0) }) { a.prefs.getLong("t_${it.pkg}", 0) }
+        // Filter by timestamps before calling PackageManager IPC (avoids getApplicationInfo for unopened/cleared apps).
+        val list = a.homeApps.sortedApps()
+            .filter { !it.pkg.startsWith(HDMI) }
+            .map { it to a.prefs.getLong("t_${it.pkg}", 0) }
+            .filter { (app, opened) -> opened > 0 && opened > a.prefs.getLong("r_${app.pkg}", 0) }
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .filter { app ->
+                runCatching {
+                    (a.packageManager.getApplicationInfo(app.pkg, 0).flags and ApplicationInfo.FLAG_STOPPED) == 0
+                }.getOrDefault(true)
+            }
+            .take(12)
         clear.visibility = if (list.isNotEmpty()) View.VISIBLE else View.GONE
         frame.frame(recent = true, empty = list.isEmpty())
         windows.hide()

@@ -16,6 +16,16 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 
 ## Unreleased
 
+## 1.8.2
+
+### Improvements
+- **Faster & lighter.** Caches theme pack metadata, skips glass downsampling when Glass is off, cuts video frame sampling for ink color from 30 large frames to 8 small frames, and avoids extra `PackageManager` calls when opening **Recent apps**.
+- **Classic only.** Removed the unused `rail`, `reel`, and `wall` theme packs and hides the **Theme pack** row when only one theme is installed.
+
+### Fixes
+- **Theme crash guard.** Falls back to Classic after two crashes in ten minutes.
+- **Hold-OK menus.** Keeps popup menus inside screen bounds, adds a *Plume settings* hold menu on any Home view, and stops holding OK on the shows title from switching sources.
+
 ## 1.8.1
 
 ### New
