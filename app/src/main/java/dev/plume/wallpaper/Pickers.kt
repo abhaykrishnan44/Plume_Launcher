@@ -37,48 +37,29 @@ import dev.plume.home.Watch
 import dev.plume.home.appName
 import dev.plume.home.channelKey
 import dev.plume.home.ink
-import dev.plume.ui.panelShadow
 import dev.plume.ui.label
 import dev.plume.ui.openStream
 import dev.plume.home.tile
 import dev.plume.screensaver.aerialScenes
 import dev.plume.ui.Qr
 import dev.plume.ui.dp
-import dev.plume.wallpaper.Bing
 import dev.plume.wallpaper.PackPhoto
-import dev.plume.wallpaper.ShowsWall
-import dev.plume.wallpaper.Tmdb
-import dev.plume.wallpaper.TmdbKeyTransfer
-import dev.plume.wallpaper.UploadServer
 import dev.plume.wallpaper.VideoScene
 import dev.plume.wallpaper.downloadVideoScene
-import dev.plume.wallpaper.folderPhotos
-import dev.plume.wallpaper.importVideoWallpaper
-import dev.plume.wallpaper.importWallpaper
 import dev.plume.wallpaper.packFileName
 import dev.plume.wallpaper.validVideo
 import dev.plume.wallpaper.availableVideoScenes
 import dev.plume.wallpaper.videoScenes
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import dev.plume.MainActivity.RowStyle
-import dev.plume.MainActivity.Companion.PHOTO_EVERY
 import dev.plume.MainActivity.Companion.AREA_ALL
 import dev.plume.MainActivity.Companion.WALLPAPER_CARD
-import dev.plume.MainActivity.Companion.REPO
 import dev.plume.MainActivity.Companion.PACK_URL
+import dev.plume.MainActivity.Companion.REPO
 import dev.plume.MainActivity.Companion.DECELERATE
 import dev.plume.ui.DARK_BG
 import dev.plume.MainActivity.Companion.CHOSEN
-import dev.plume.MainActivity.Companion.WATCH_NEXT
-import dev.plume.MainActivity.Companion.TV_LISTINGS
-import dev.plume.MainActivity.Companion.FETCH_DEAD
-import dev.plume.MainActivity.Companion.FETCH_NETWORK
-import dev.plume.MainActivity.Companion.FETCH_OK
-import dev.plume.MainActivity.Companion.SHOW_MAX
-import dev.plume.MainActivity.Companion.READ_PHOTOS
-import dev.plume.MainActivity.Companion.MEDIA_REQUEST
 import dev.plume.settings.wallpaperThumb
 import dev.plume.settings.icon
 import dev.plume.settings.panelFocus
@@ -103,22 +84,13 @@ internal fun MainActivity.pickWallpaper(forDark: Boolean, focusOn: String? = nul
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), 0, 0, 0)
-            addView(label(active, 12f, look).apply { setTextColor(look.valueInk()); panelShadow(look) })
+            addView(label(active, 12f, look).apply { setTextColor(look.valueInk()) })
             addView(label(wallpaperName(current), 17f, look).apply {
                 setTextColor(look.focusInk())
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                panelShadow(look)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             })
-            if (current.startsWith("folder:") || current == ShowsWall.CHOICE) {
-                val interval = getString(PHOTO_EVERY.getValue(photoEvery()))
-                val count = if (current.startsWith("folder:")) savedPhotoSelection().size else 0
-                val detail = if (count > 0) {
-                    resources.getQuantityString(R.plurals.photo_count, count, count) + " · " + interval
-                } else interval
-                addView(label(detail, 12f, look).apply { setTextColor(look.valueInk()); panelShadow(look) })
-            }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(icon(R.drawable.ms_chevron_right, 20, look.iconInk(false)))
         setOnClickListener { pickActiveWallpaper(forDark) }
@@ -147,19 +119,6 @@ internal fun MainActivity.pickActiveWallpaper(forDark: Boolean) {
     val back = { pickWallpaper(forDark, getString(R.string.wall_in_use)) }
     val again = { pickActiveWallpaper(forDark) }
     val rows = mutableListOf<Triple<String, String, () -> Unit>>()
-    if (current.startsWith("folder:")) {
-        rows += page(getString(R.string.wall_edit_photos)) { openPhotoFolder(forDark, current, again, edit = true) }
-    }
-    if (current.startsWith("folder:") || current == ShowsWall.CHOICE) {
-        rows += page(getString(R.string.folder_photo_changes), getString(PHOTO_EVERY.getValue(photoEvery()))) { pickPhotoEvery(again) }
-    }
-    if (current.startsWith("folder:")) {
-        rows += page(getString(R.string.wall_shuffle_now)) { nextPhoto(); scheduleWallpaperTick(); again() }
-    }
-    if (current == ShowsWall.CHOICE) {
-        rows += page(getString(R.string.wp_sources), getString(R.string.n_on, wpSourceList().count { wpSourceOn(it.first) })) { pickWpSources(back = again) }
-        rows += page(getString(R.string.tmdb_artwork), getString(if (Tmdb.key(this) == null) R.string.off else R.string.on)) { configureTmdb(back = again) }
-    }
     if (current == AERIAL_AUTO_CHOICE) {
         val all = downloadedAerialFiles()
         val sel = aerialAutoSelection()
@@ -191,14 +150,6 @@ internal fun MainActivity.pickActiveWallpaper(forDark: Boolean) {
 
 internal fun MainActivity.pickAutomaticWallpaper(forDark: Boolean, focusOn: String? = null) {
     val tiles = listOf(
-        Tile(wallpaperName(Bing.CHOICE), Bing.CHOICE) {
-            setWallpaper(forDark, Bing.CHOICE)
-            previewWallpaper(Bing.CHOICE) { pickAutomaticWallpaper(forDark, Bing.CHOICE) }
-        },
-        Tile(wallpaperName(ShowsWall.CHOICE), ShowsWall.CHOICE) {
-            setWallpaper(forDark, ShowsWall.CHOICE)
-            previewWallpaper(ShowsWall.CHOICE) { pickAutomaticWallpaper(forDark, ShowsWall.CHOICE) }
-        },
         Tile(getString(R.string.aerial_views), AERIAL_AUTO_CHOICE, cover = R.drawable.wall_cover_aerial, captionIcon = R.drawable.ms_movie) {
             if (downloadedAerialFiles().isEmpty()) {
                 toast(getString(R.string.aerial_download_first), long = true)
@@ -210,7 +161,7 @@ internal fun MainActivity.pickAutomaticWallpaper(forDark: Boolean, focusOn: Stri
         },
     )
     wallGrid(getString(R.string.wall_automatic), listOf(null to tiles), forDark, currentWallpaper(forDark), focusOn,
-        columns = 3, tileHeight = 94) { pickWallpaper(forDark, getString(R.string.wall_automatic)) }
+        columns = 2, tileHeight = 94) { pickWallpaper(forDark, getString(R.string.wall_automatic)) }
 }
 
 internal fun MainActivity.pickAerialAutoSelection(forDark: Boolean, focusOn: String? = null, back: () -> Unit) {
@@ -260,22 +211,7 @@ internal fun MainActivity.pickAerialCycleEvery(back: () -> Unit) {
 }
 
 internal fun MainActivity.pickMyPhotos(forDark: Boolean, focusOn: String? = null) {
-    val rows = listOf(
-        page(getString(R.string.wall_tv_photos)) { browsePhotoFolders(forDark) },
-        page(getString(R.string.my_uploads)) { pickUploads(forDark) },
-        page(getString(R.string.add_from_phone)) {
-            uploadWallpaper(forDark, applyPhoto = false) { pickUploads(forDark, getString(R.string.add_from_phone)) }
-        },
-    )
-    val styles = listOf(
-        RowStyle(icon = R.drawable.ms_folder, sub = getString(R.string.wall_tv_photos_detail)),
-        RowStyle(icon = R.drawable.ms_photo_library, sub = getString(R.string.help_my_uploads)),
-        RowStyle(icon = R.drawable.ms_add_photo_alternate, sub = getString(R.string.wall_phone_detail)),
-    )
-    showPage(getString(R.string.wall_my_photos), rows, focus = rows.indexOfFirst { it.first == focusOn },
-        styles = styles, crumb = getString(R.string.wallpaper)) {
-        pickWallpaper(forDark, getString(R.string.wall_my_photos))
-    }
+    pickUploads(forDark, focusOn)
 }
 
 /** A tile in the wallpaper grid: a [choice]'s picture (for a tile that opens more, the one in use there) or an [icon]. */
@@ -466,17 +402,14 @@ internal fun MainActivity.pickUploads(forDark: Boolean, focusOn: String? = null)
                 }
             }
         }
-    } + listOf(Tile(getString(R.string.add_from_phone), icon = R.drawable.ms_add_photo_alternate) {
-        uploadWallpaper(forDark, applyPhoto = false) { pickUploads(forDark, getString(R.string.add_from_phone)) }
-    }) +
-        listOfNotNull(
+    } + listOfNotNull(
             if (photos.isEmpty()) null else Tile(getString(R.string.remove_photo_row), icon = R.drawable.ms_delete) { removeWallpaper(photos, forDark) },
             if (videos.isEmpty()) null else Tile(getString(R.string.remove_video), icon = R.drawable.ms_delete) {
                 removeVideo(forDark, videos) { pickUploads(forDark, getString(R.string.remove_video)) }
             },
         )
     wallGrid(getString(R.string.my_uploads), listOf(null to tiles), forDark, current, focusOn) {
-        pickMyPhotos(forDark, getString(R.string.my_uploads))
+        pickWallpaper(forDark, getString(R.string.wall_my_photos))
     }
     pageExit = { photoRequest++ }
 }
@@ -519,7 +452,6 @@ internal fun MainActivity.wallpaperTile(tile: Tile, forDark: Boolean, chosen: Bo
         ellipsize = TextUtils.TruncateAt.END
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         setTextColor(look.restInk())
-        panelShadow(look)
     }
     val smallIcon = tile.captionIcon?.let { icon(it, 16, look.iconInk(false)) }
     return LinearLayout(this).apply {
@@ -541,7 +473,6 @@ internal fun MainActivity.wallpaperTile(tile: Tile, forDark: Boolean, chosen: Bo
                     addView(label(it, 12f, look).apply {
                         setTextColor(look.valueInk())
                         setPadding(dp(6), 0, 0, 0)
-                        panelShadow(look)
                     })
                 }
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(7) })
@@ -616,9 +547,8 @@ internal fun MainActivity.previewPhotoChoice(forDark: Boolean, choice: String, p
     root.addView(controls, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
         bottomMargin = dp(24)
     })
-    val preview = PhotoPreview(layer, controls, photos, { shown ->
-        val id = shown.takeIf { it.startsWith("photo:") }?.substringAfter(':')?.toLongOrNull()
-        setWallpaper(forDark, choice, selected, id.takeIf { choice.startsWith("folder:") })
+    val preview = PhotoPreview(layer, controls, photos, {
+        setWallpaper(forDark, choice)
     }, back)
     photoPreview = preview
     showPhotoPreview(preview)
@@ -663,15 +593,14 @@ internal fun MainActivity.finishPhotoPreview(apply: Boolean, returnToPicker: Boo
 }
 
 internal fun MainActivity.cleanUnusedVideoWallpapers(dir: File) {
-    val light = prefs.getString("wp_light", null)
-    val dark = prefs.getString("wp_dark", null)
+    val current = prefs.getString("wp_dark", null)
     // Scenes the Aerial Views screensaver or Automatic Aerial Views cycle plays stay permanently on disk.
     val screensaver = if (aerialScreensaverOn()) aerialScenes(this).map { it.file }.toSet() else emptySet()
-    val autoSelected = if (light == AERIAL_AUTO_CHOICE || dark == AERIAL_AUTO_CHOICE) aerialAutoCandidates().map { it.name }.toSet() else emptySet()
+    val autoSelected = if (current == AERIAL_AUTO_CHOICE) aerialAutoCandidates().map { it.name }.toSet() else emptySet()
     val catalogFiles = videoScenes(this).map { it.file }.toSet() - screensaver - autoSelected
     dir.listFiles { f -> f.extension.equals("mp4", true) }?.forEach { file ->
         val choice = "video:${file.name}"
-        if (file.name in catalogFiles && choice != light && choice != dark) {
+        if (file.name in catalogFiles && choice != current) {
             file.delete()
         }
     }
@@ -694,9 +623,7 @@ internal fun MainActivity.pickVideoWallpaper(forDark: Boolean, focusOn: String? 
         page(kind, if (currentScene?.category == kind) CHOSEN else resources.getQuantityString(R.plurals.n_scenes, list.size, list.size)) {
             pickVideoScenesList(forDark, kind, list.sortedBy { it.name }) { pickVideoWallpaper(forDark, kind) }
         }
-    } + listOf(
-        page(getString(R.string.add_from_phone)) { uploadWallpaper(forDark) { returnToControl(R.string.add_from_phone) } },
-    ) + own.map { file ->
+    } + own.map { file ->
         page(file.nameWithoutExtension, if (current == "video:${file.name}") CHOSEN else "") {
             previewVideo(forDark, file) { pickVideoWallpaper(forDark, file.nameWithoutExtension) }
         }
@@ -830,7 +757,6 @@ internal fun MainActivity.removeVideo(forDark: Boolean, files: List<File>, focus
                 page(getString(R.string.delete)) {
                     val choice = "video:${file.name}"
                     prefs.edit().apply {
-                        if (prefs.getString("wp_light", null) == choice) remove("wp_light")
                         if (prefs.getString("wp_dark", null) == choice) remove("wp_dark")
                     }.apply()
                     videoWallpaper.clear()
@@ -843,469 +769,14 @@ internal fun MainActivity.removeVideo(forDark: Boolean, files: List<File>, focus
     }, focus, back = back)
 }
 
-internal fun MainActivity.setWallpaper(forDark: Boolean, choice: String, selected: Set<Long> = emptySet(), firstPhoto: Long? = null,
-                         decodedUpload: Bitmap? = null) {
-    prefs.edit().putString("wp_dark", choice).putString("wp_light", choice)
-        .putLong(photoAtKey(), System.currentTimeMillis()).apply {
-            if (firstPhoto == null) remove(photoKey()) else putLong(photoKey(), firstPhoto)
-            remove("wp_previous_photo")
-            if (selected.isEmpty()) remove("wp_selected_photos")
-            else putStringSet("wp_selected_photos", selected.mapTo(mutableSetOf()) { it.toString() })
-        }.apply()
-    io.execute { deck.clear() }
+internal fun MainActivity.setWallpaper(@Suppress("UNUSED_PARAMETER") forDark: Boolean, choice: String,
+                                       decodedUpload: Bitmap? = null) {
+    prefs.edit().putString("wp_dark", choice).apply()
     scheduleWallpaperTick()
-    Bing.dropIfUnused(applicationContext, prefs) // choosing another wallpaper deletes the Bing picture at once
-    if (choice == Bing.CHOICE) Bing.refresh(applicationContext, prefs, force = true)
-    dropShowsIfUnused()
-    if (choice == ShowsWall.CHOICE) {
-        prefs.edit().remove("wp_show_key").putLong("wp_show_at", 0).apply()
-        refreshShows()
-    }
     if (prefs.getBoolean("video_keep_one", false)) {
         wallpaperDir()?.let { cleanUnusedVideoWallpapers(it) }
     }
-    updateFeatured()
     loadWallpaper(decodedUpload)
-}
-
-// ---------- shows wallpaper (see ShowsWall) ----------
-
-internal fun MainActivity.configureTmdb(receivedKey: String = "", back: () -> Unit) {
-    val configured = Tmdb.key(this) != null
-    lateinit var field: EditText
-    fun save(key: String?) {
-        if (!field.isEnabled) return
-        if (key != null && !Tmdb.validKey(key)) {
-            field.error = getString(R.string.tmdb_key_invalid)
-            return
-        }
-        field.isEnabled = false
-        io.execute {
-            val error = try {
-                if (key != null && !Tmdb.acceptsKey(key)) R.string.tmdb_key_invalid
-                else {
-                    Tmdb.saveKey(this, key)
-                    showFailed.clear()
-                    null
-                }
-            } catch (_: Exception) {
-                R.string.tmdb_key_error
-            }
-            ui.post {
-                if (isDestroyed) return@post
-                if (error == null) {
-                    if (currentWallpaper() == ShowsWall.CHOICE) refreshShows()
-                    if (field.isAttachedToWindow) {
-                        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0)
-                        back()
-                    }
-                } else if (field.isAttachedToWindow) {
-                    field.isEnabled = true
-                    pendingSettingsFocus = null
-                    field.requestFocus()
-                    field.error = getString(error)
-                }
-            }
-        }
-    }
-    field = textField(receivedKey, getString(R.string.tmdb_key), InputType.TYPE_TEXT_VARIATION_PASSWORD,
-        EditorInfo.IME_ACTION_DONE) { save(it) }
-    field.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-    field.isSaveEnabled = false
-    val top = (field.parent as LinearLayout).apply {
-        addView(label(getString(R.string.tmdb_help), 14f, look).apply {
-            maxLines = 4
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-        }, 0)
-        addView(ImageView(context).apply {
-            setImageResource(R.drawable.tmdb_logo)
-            contentDescription = getString(R.string.tmdb_name)
-        }, LinearLayout.LayoutParams(dp(52), dp(38)).apply { marginStart = dp(14); topMargin = dp(10) })
-        addView(label(getString(R.string.tmdb_credit), 13f, look).apply {
-            maxLines = 4
-            setPadding(dp(14), dp(6), dp(14), dp(8))
-        })
-    }
-    val rows = listOfNotNull(
-        page(getString(R.string.done)) { save(field.text.toString().trim()) },
-        page(getString(R.string.tmdb_from_phone)) {
-            if (field.isEnabled) openTmdbKeyQr(field, back)
-        },
-        if (configured) page(getString(R.string.tmdb_turn_off)) { save(null) } else null,
-    )
-    showPage(getString(R.string.tmdb_artwork), rows, top = top, crumb = getString(R.string.wallpaper), back = back)
-    settingsList.getChildAt(1).nextFocusUpId = field.id
-    field.nextFocusDownId = settingsList.getChildAt(1).id
-    if (receivedKey.isEmpty()) {
-        pendingSettingsFocus = null
-        field.requestFocus()
-    }
-}
-
-internal fun MainActivity.openTmdbKeyQr(field: EditText, back: () -> Unit) {
-    val ip = lanAddress() ?: return toast(getString(R.string.connect_network))
-    val address = java.net.InetAddress.getByName(ip)
-    if (!address.isSiteLocalAddress) return toast(getString(R.string.connect_network))
-    val active = AtomicBoolean(true)
-    val transfer = try {
-        TmdbKeyTransfer(address) { key ->
-            ui.post { if (!isDestroyed && active.get()) configureTmdb(key, back) }
-        }
-    } catch (_: IOException) {
-        return toast(getString(R.string.tmdb_phone_unavailable))
-    }
-    val top = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        addView(ImageView(context).apply {
-            setImageBitmap(qrBitmap(transfer.url, dp(190), rounded = true))
-            contentDescription = getString(R.string.tmdb_from_phone)
-        }, LinearLayout.LayoutParams(dp(190), dp(190)))
-        addView(label(getString(R.string.tmdb_scan), 14f, look).apply {
-            maxLines = 4
-            setPadding(dp(14), dp(10), dp(14), dp(6))
-        })
-    }
-    val cancel = { configureTmdb(field.text.toString(), back) }
-    showPage(getString(R.string.tmdb_from_phone), listOf(page(getString(R.string.cancel), action = cancel)),
-        top = top, crumb = getString(R.string.tmdb_artwork), back = cancel)
-    pageExit = {
-        active.set(false)
-        transfer.stop()
-    }
-}
-
-internal fun MainActivity.showKey(p: Prog) = "${p.pkg}/${p.title}/${p.image}"
-
-/** Watch Next, then every channel an app publishes: (key, channel id or null for Watch Next, name shown). */
-internal fun MainActivity.wpSourceList(): List<Triple<String, Long?, String>> {
-    val label = apps.associate { it.pkg to it.label }
-    fun app(p: String) = appName(packageManager, label, p) ?: p
-    return listOf(Triple(WATCH_NEXT, null as Long?, getString(R.string.watch_next))) +
-        watchData.appChannels().distinctBy { (_, p, n) -> channelKey(p, n) }
-            .map { (id, p, n) -> Triple(channelKey(p, n), id as Long?, if (n == app(p) || app(p).isBlank()) n else "${app(p)} · $n") }.sortedBy { it.third.lowercase() }
-}
-
-/** Only Watch Next is on to start with; "wp_flip" holds the sources switched from there. */
-internal fun MainActivity.wpSourceOn(key: String) = (key in prefs.getStringSet("wp_flip", emptySet())!!) != (key == WATCH_NEXT)
-
-internal fun MainActivity.programsFor(s: Triple<String, Long?, String>): List<Prog> {
-    val hidden = prefs.getStringSet("hidden_watch", emptySet())!!
-    val id = s.second ?: return watchData.readPrograms(TvContract.WatchNextPrograms.CONTENT_URI, hidden).map { it.second }
-    return watchData.readPrograms(TvContract.buildPreviewProgramsUriForChannel(id), hidden, "wp$id").map { it.second }
-}
-
-internal fun MainActivity.pickWpSources(focus: Int = 0, back: () -> Unit = { pickWallpaper(dark, getString(R.string.wp_sources)) }) {
-    io.execute {
-        val sources = wpSourceList()
-        val counts = sources.map { s -> try { programsFor(s).let { l -> l.count { it.wallpaperArt.isNotEmpty() } to l.size } } catch (e: Exception) { 0 to 0 } }
-        ui.post {
-            if (isDestroyed) return@post
-            showPage(getString(R.string.wp_sources), sources.mapIndexed { i, s ->
-                val state = getString(if (wpSourceOn(s.first)) R.string.on else R.string.off)
-                page(s.third, "$state · ${getString(R.string.wp_usable, counts[i].first, counts[i].second)}") {
-                    val flip = prefs.getStringSet("wp_flip", emptySet())!!
-                    prefs.edit().putStringSet("wp_flip", if (s.first in flip) flip - s.first else flip + s.first).apply()
-                    pickWpSources(i, back)
-                }
-            }, focus) {
-                prefs.edit().remove("wp_show_key").putLong("wp_show_at", 0).apply()
-                refreshShows()
-                back()
-            }
-        }
-    }
-}
-
-/**
- * Takes the next show's picture from the sources that are on: the first one, after the last shown, that is wide
- * enough and can be fetched. A picture that cannot is left alone for a while and the next one is tried, along the
- * whole list (a run of shows without a picture must not hold the wallpaper). After three network failures in a row
- * it stops until the next time: the network is probably down.
- */
-internal fun MainActivity.refreshShows() {
-    if (checkSelfPermission(TV_LISTINGS) != PackageManager.PERMISSION_GRANTED) return
-    val preferUhd = supportsUhdWallpaper()
-    io.execute {
-        ShowsWall.migrate(this)
-        val key = Tmdb.key(this)
-        val list = try {
-            wpSourceList().filter { wpSourceOn(it.first) }.flatMap { programsFor(it) }
-                .filter { it.wallpaperArt.isNotEmpty() || (key != null && it.tmdbType != "") }
-        } catch (e: Exception) {
-            emptyList()
-        }
-        val byKey = list.associateBy { showKey(it) }
-        val now = System.currentTimeMillis()
-        var chosen: Prog? = null
-        var network = 0
-        var lookups = 0
-        var tmdbAvailable = true
-        for (k in ShowsWall.order(byKey.keys.toList(), prefs.getString("wp_show_key", null))) {
-            if (ShowsWall.skipped(showFailed, k, now)) continue
-            val p = byKey[k] ?: continue
-            var result = FETCH_DEAD
-            if (key != null && p.tmdbType != "" && tmdbAvailable && lookups < 5) {
-                lookups++
-                try {
-                    val backdrop = Tmdb.backdrop(p.title, p.tmdbType, key, preferUhd)
-                    if (backdrop != null) result = fetchShow(backdrop)
-                } catch (_: Exception) {
-                    tmdbAvailable = false
-                    result = FETCH_NETWORK
-                }
-            }
-            if (result != FETCH_OK) {
-                for (uri in p.wallpaperArt) {
-                    val fetched = fetchShow(uri)
-                    if (fetched == FETCH_OK) { result = fetched; break }
-                    if (fetched == FETCH_NETWORK) result = fetched
-                }
-            }
-            when (result) {
-                FETCH_OK -> { chosen = p; break }
-                FETCH_DEAD -> showFailed[k] = now + ShowsWall.DEAD_MS
-                else -> {
-                    showFailed[k] = now + ShowsWall.NETWORK_MS
-                    if (++network >= 3) break
-                }
-            }
-        }
-        val edit = prefs.edit().putLong("wp_show_at", System.currentTimeMillis())
-        if (chosen != null) {
-            edit.putString("wp_show_key", showKey(chosen)).putString("wp_show_title", chosen.title)
-        }
-        edit.apply()
-        ui.post {
-            if (isDestroyed) return@post
-            if (chosen != null && currentWallpaper() == ShowsWall.CHOICE) loadWallpaper()
-            updateFeatured()
-        }
-    }
-}
-
-/** [FETCH_OK] when the picture is on disk now, [FETCH_DEAD] when it will never do (not found, not wide, too big), [FETCH_NETWORK] when it failed this time. */
-internal fun MainActivity.fetchShow(uri: String): Int = try {
-    val bytes = openStream(uri).use { input -> // stops just past SHOW_MAX: a bigger picture is not read into memory
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(64 * 1024)
-        while (out.size() <= SHOW_MAX) { val n = input.read(buf); if (n < 0) break; out.write(buf, 0, n) }
-        out.toByteArray()
-    }
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (bytes.size > SHOW_MAX || !ShowsWall.fits(bounds.outWidth, bounds.outHeight)) {
-        FETCH_DEAD
-    } else {
-        val part = File(filesDir, "shows.part")
-        part.writeBytes(bytes)
-        if (part.renameTo(ShowsWall.file(this))) FETCH_OK else { part.delete(); FETCH_NETWORK }
-    }
-} catch (e: java.io.FileNotFoundException) {
-    FETCH_DEAD
-} catch (e: Exception) {
-    FETCH_NETWORK
-}
-
-/** No wallpaper uses the shows any more: the picture and what Plume remembers about it go, at once. */
-internal fun MainActivity.dropShowsIfUnused() {
-    if (currentWallpaper(false) == ShowsWall.CHOICE || currentWallpaper(true) == ShowsWall.CHOICE) return
-    ShowsWall.clear(this)
-    prefs.edit().remove("wp_show_key").remove("wp_show_at").remove("wp_show_title").apply()
-}
-
-/** The show on screen as the wallpaper, or null when another wallpaper is on or no picture was found yet. */
-internal fun MainActivity.featuredTitle() = prefs.getString("wp_show_title", null)?.takeIf { currentWallpaper() == ShowsWall.CHOICE && ShowsWall.file(this).exists() }
-
-/** "Featured: …" under the weather: the show whose picture is the wallpaper. */
-internal fun MainActivity.updateFeatured() {
-    val title = featuredTitle()
-    val v = layout.clock.featured ?: return
-    v.text = title?.let { getString(R.string.featured_now, it) }.orEmpty()
-    v.visibility = if (title == null) View.GONE else View.VISIBLE
-}
-
-internal fun MainActivity.pickPhotoEvery(back: () -> Unit = { pickWallpaper(dark, getString(R.string.folder_photo_changes)) }) {
-    val rows = PHOTO_EVERY.map { (minutes, name) ->
-        page(getString(name), if (minutes == photoEvery()) CHOSEN else "") {
-            prefs.edit().putInt("wp_every", minutes).apply()
-            scheduleWallpaperTick()
-            back()
-        }
-    }
-    showPage(getString(R.string.folder_photo_changes), rows, PHOTO_EVERY.keys.indexOf(photoEvery()), back = back)
-}
-
-internal fun MainActivity.browsePhotoFolders(forDark: Boolean, focusOn: String? = null) {
-    val back = { pickMyPhotos(forDark, getString(R.string.wall_tv_photos)) }
-    if (checkSelfPermission(READ_PHOTOS) != PackageManager.PERMISSION_GRANTED) {
-        afterPhotoAccess = { browsePhotoFolders(forDark, focusOn) }
-        return requestPermissions(arrayOf(READ_PHOTOS), MEDIA_REQUEST)
-    }
-    val title = getString(R.string.choose_folder)
-    var active = true
-    showPage(title, emptyList(), crumb = getString(R.string.wall_my_photos), back = back)
-    pageExit = { active = false }
-    io.execute {
-        val folders = runCatching { photoFolders() }.getOrDefault(emptyList())
-        ui.post {
-            if (isDestroyed || !active) return@post
-            if (folders.isEmpty()) {
-                showPage(title, listOf(page(getString(R.string.add_from_phone)) {
-                    uploadWallpaper(forDark, applyPhoto = false) { pickUploads(forDark) }
-                }), styles = listOf(RowStyle(sub = getString(R.string.wall_no_folders_hint))),
-                    crumb = getString(R.string.wall_my_photos), back = back)
-                return@post
-            }
-            val tiles = folders.map { (id, name, count) ->
-                val choice = "folder:$id:$name"
-                Tile(name, choice, help = R.string.wall_open_folder_hint, captionIcon = R.drawable.ms_folder,
-                    detail = count.toString()) {
-                    openPhotoFolder(forDark, choice, { browsePhotoFolders(forDark, choice) })
-                }
-            }
-            wallGrid(title, listOf(null to tiles), forDark, "", focusOn, columns = 2, tileHeight = 86,
-                crumb = getString(R.string.wall_my_photos), back = back)
-        }
-    }
-}
-
-internal fun MainActivity.openPhotoFolder(forDark: Boolean, choice: String, back: () -> Unit, edit: Boolean = false) {
-    if (checkSelfPermission(READ_PHOTOS) != PackageManager.PERMISSION_GRANTED) {
-        afterPhotoAccess = { openPhotoFolder(forDark, choice, back, edit) }
-        return requestPermissions(arrayOf(READ_PHOTOS), MEDIA_REQUEST)
-    }
-    val title = choice.substringAfter(':').substringAfter(':')
-    var active = true
-    showPage(title, emptyList(), crumb = getString(R.string.wall_my_photos), back = back)
-    pageExit = { active = false }
-    io.execute {
-        val ids = runCatching { folderPhotos(contentResolver, choice) }.getOrDefault(emptyList())
-        ui.post {
-            if (isDestroyed || !active) return@post
-            if (ids.isEmpty()) {
-                toast(getString(R.string.wall_no_folders_hint), long = true)
-                back()
-                return@post
-            }
-            val selected = if (edit) savedPhotoSelection().intersect(ids.toSet()).toMutableSet() else mutableSetOf()
-            showPhotoFolder(forDark, choice, title, ids, selected, edit, 0, null, back)
-        }
-    }
-}
-
-internal fun MainActivity.showPhotoFolder(forDark: Boolean, choice: String, title: String, ids: List<Long>, selected: MutableSet<Long>,
-                            selecting: Boolean, index: Int, focusOn: String?, back: () -> Unit) {
-    val pageSize = 9
-    val photoHeight = 63
-    val start = index * pageSize
-    val visible = ids.subList(start, minOf(ids.size, start + pageSize))
-    fun redraw(page: Int = index, focus: String? = focusOn, select: Boolean = selecting) =
-        showPhotoFolder(forDark, choice, title, ids, selected, select, page, focus, back)
-    val selectLabel = getString(R.string.wall_select_photos)
-    val wholeLabel = getString(R.string.wall_whole_folder)
-    fun control(name: String, symbol: Int, primary: Boolean = false, action: () -> Unit): View {
-        val tint = if (primary) look.focusInk() else look.restInk()
-        val surface = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(look.ink(if (primary) .15f else .06f)) }
-        return LinearLayout(this).apply {
-            id = View.generateViewId()
-            gravity = if (primary) Gravity.CENTER else Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, dp(10), 0)
-            addView(icon(symbol, 18, tint))
-            val title = label(name, if (primary) 15f else 13f, look).apply {
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(tint)
-                panelShadow(look)
-                setPadding(dp(7), 0, 0, 0)
-            }
-            addView(title)
-            setOnClickListener { action() }
-            panelFocus(this, 10, null, AREA_ALL) { focused ->
-                if (!focused) background = surface
-                title.setTextColor(if (focused) look.focusInk() else tint)
-            }
-            background = surface
-
-            tag = { direction: Int ->
-                focusSearch(if (direction < 0) View.FOCUS_LEFT else View.FOCUS_RIGHT)?.requestFocus()
-                Unit
-            }
-        }
-    }
-    val select = if (selecting) {
-        label(resources.getQuantityString(R.plurals.wall_selected_count, selected.size, selected.size), 14f, look).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(look.focusInk())
-            setPadding(dp(6), 0, 0, 0)
-        }
-    } else control(selectLabel, R.drawable.ms_checklist) { redraw(focus = "photo:" + visible.first(), select = true) }
-    val whole = control(wholeLabel, R.drawable.ms_folder) {
-        previewPhotoChoice(forDark, choice, ids.shuffled().map { "photo:$it" }) { redraw(focus = wholeLabel) }
-    }
-    val controls = LinearLayout(this).apply {
-        setPadding(dp(6), 0, dp(6), dp(10))
-        addView(select, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(8) })
-        addView(whole, LinearLayout.LayoutParams(0, dp(38), 1.15f))
-    }
-    val tiles = visible.mapIndexed { i, id ->
-        val photo = "photo:$id"
-        Tile(getString(R.string.wall_numbered_photo, start + i + 1), photo,
-            help = if (selecting) R.string.wall_select_hint else R.string.wall_preview_hint,
-            checked = id in selected, hideLabel = true) {
-            if (selecting) {
-                if (!selected.add(id)) selected.remove(id)
-                redraw(focus = photo)
-            } else previewPhotoChoice(forDark, photo, listOf(photo)) { redraw(focus = photo) }
-        }
-    }
-    val footer = mutableListOf<View>()
-    if (ids.size > pageSize) {
-        val missingRows = (pageSize - visible.size) / 3
-        if (missingRows > 0) footer += View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, missingRows * (dp(photoHeight) + 2 * dp(5)))
-        }
-        val previous = getString(R.string.wall_previous_photos)
-        val next = getString(R.string.wall_next_photos)
-        val paging = LinearLayout(this).apply { setPadding(dp(6), dp(7), dp(6), 0) }
-        if (index > 0) paging.addView(control(previous, R.drawable.ms_chevron_left) {
-            val page = index - 1
-            redraw(page, "photo:" + ids[page * pageSize])
-        }, LinearLayout.LayoutParams(0, dp(33), 1f).apply { marginEnd = dp(6) })
-        if (start + pageSize < ids.size) paging.addView(control(next, R.drawable.ms_chevron_right) {
-            val page = index + 1
-            redraw(page, "photo:" + ids[page * pageSize])
-        }, LinearLayout.LayoutParams(0, dp(33), 1f))
-        footer += paging
-    }
-    if (selecting && selected.isNotEmpty()) footer += LinearLayout(this).apply {
-        setPadding(dp(6), dp(9), dp(6), 0)
-        addView(control(getString(R.string.wall_preview_slideshow), R.drawable.ms_play_circle, primary = true) {
-            previewPhotoChoice(forDark, choice, selected.shuffled().map { "photo:$it" }, selected.toSet()) { redraw() }
-        }, LinearLayout.LayoutParams(MATCH_PARENT, dp(44)))
-    }
-    val first = "photo:" + visible.first()
-    val focus = focusOn ?: first
-    val extras = listOf(selectLabel to controls)
-    wallGrid(title, listOf(null to tiles), forDark, "", focus.takeUnless { it == wholeLabel }, extras, tileHeight = photoHeight,
-        footer = footer, crumb = getString(R.string.wall_my_photos), back = back)
-    if (focus == wholeLabel) whole.requestFocus()
-}
-
-/** Folders page for wallpapers and the screensaver; [onPick] gets "folder:<bucket id>:<name>". */
-internal fun MainActivity.pickFolder(back: () -> Unit, onPick: (String) -> Unit) {
-    if (checkSelfPermission(READ_PHOTOS) != PackageManager.PERMISSION_GRANTED) {
-        afterPhotoAccess = { pickFolder(back, onPick) }
-        return requestPermissions(arrayOf(READ_PHOTOS), MEDIA_REQUEST)
-    }
-    val folders = photoFolders()
-    if (folders.isEmpty()) {
-        return toast(getString(R.string.no_photos), long = true)
-    }
-    val rows = folders.map { (id, name, n) ->
-        page(name, resources.getQuantityString(R.plurals.photo_count, n, n)) { onPick("folder:$id:$name") }
-    }
-    showPage(getString(R.string.choose_folder), rows, back = back)
 }
 
 internal fun MainActivity.removeWallpaper(own: List<Pair<String, String>>, forDark: Boolean, focus: Int = 0) {
@@ -1318,7 +789,6 @@ internal fun MainActivity.removeWallpaper(own: List<Pair<String, String>>, forDa
                     File(wallpaperDir(), choice.removePrefix("file:")).delete()
                     // A theme showing it falls back to its default.
                     prefs.edit().apply {
-                        if (prefs.getString("wp_light", null) == choice) remove("wp_light")
                         if (prefs.getString("wp_dark", null) == choice) remove("wp_dark")
                     }.apply()
                     loadWallpaper()
@@ -1327,58 +797,6 @@ internal fun MainActivity.removeWallpaper(own: List<Pair<String, String>>, forDa
             )) { removeWallpaper(own, forDark, index) }
         }
     }, focus, back = back)
-}
-
-/**
- * "Add from phone": a QR code for a page served from this TV. The phone posts a photo, we turn it into a
- * wallpaper and show it at once. The server runs only while this panel is open.
- */
-/** Add from phone: one QR page that takes a photo (set at once) or an MP4 video (previewed first). */
-internal fun MainActivity.uploadWallpaper(forDark: Boolean, applyPhoto: Boolean = true, back: () -> Unit) {
-    val ip = lanAddress() ?: return toast(getString(R.string.connect_network), long = true)
-    val dir = wallpaperDir() ?: return
-    val active = AtomicBoolean(true)
-    val status = label(getString(R.string.waiting_photo), 14f, look).apply { gravity = Gravity.CENTER; maxLines = 2 }
-    val server = try {
-        UploadServer(File.createTempFile("upload-", ".tmp", cacheDir)) { file, video ->
-            if (!active.get()) return@UploadServer null
-            val saved = (if (video) importVideoWallpaper(file, dir) else importWallpaper(file, dir)) ?: return@UploadServer null
-            ui.post {
-                if (isDestroyed || !active.get()) { saved.delete(); return@post }
-                if (video) {
-                    status.text = getString(R.string.video_added, saved.nameWithoutExtension)
-                    previewVideo(forDark, saved) { uploadWallpaper(forDark, applyPhoto, back) }
-                } else {
-                    if (applyPhoto) setWallpaper(forDark, "file:${saved.name}")
-                    status.text = getString(R.string.photo_added, saved.nameWithoutExtension)
-                }
-            }
-            saved.nameWithoutExtension
-        }
-    } catch (e: IOException) {
-        return toast(getString(R.string.upload_failed), long = true)
-    }
-    upload = server
-    val url = "http://$ip:${server.port}/${server.code}"
-    val box = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(0, dp(4), 0, dp(12))
-        addView(ImageView(this@uploadWallpaper).apply { setImageBitmap(qrBitmap(url, dp(200))) })
-        addView(label(url, 14f, look).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(4)) })
-        addView(label(getString(R.string.scan_hint), 12f, look).apply {
-            gravity = Gravity.CENTER
-            alpha = 0.6f
-            maxLines = 3
-        })
-        addView(status.apply { setPadding(0, dp(12), 0, 0) })
-    }
-    showPage(getString(R.string.add_from_your_phone), listOf(page(getString(R.string.done), action = back)), top = box, back = back)
-    pageExit = {
-        active.set(false)
-        server.stop()
-        if (upload === server) upload = null
-    }
 }
 
 /** The TV's own address on the home network (IPv4: easy to read and type). */

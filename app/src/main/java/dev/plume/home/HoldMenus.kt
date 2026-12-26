@@ -30,10 +30,6 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import dev.plume.wallpaper.lanAddress
 import dev.plume.wallpaper.qrBitmap
-import dev.plume.wallpaper.glassActive
-import dev.plume.wallpaper.glassSurface
-import dev.plume.settings.unlock
-import dev.plume.settings.locked
 import dev.plume.settings.openLauncherSettings
 import dev.plume.settings.showPanel
 import dev.plume.settings.showPage
@@ -53,7 +49,7 @@ internal fun MainActivity.onHold(v: View) {
     val tag = v.tag as? String
     when {
         recents.isOpen -> if (tag != null && v.parent?.parent === recentWindows.row) recents.menu(v, tag)
-        allApps.visibility == View.VISIBLE && tag != null -> unlock { // grid: pin to the front of the row (unhiding it)
+        allApps.visibility == View.VISIBLE && tag != null -> { // grid: pin to the front of the row (unhiding it)
             homeApps.putInRow(tag, true)
             homeApps.saveOrder(listOf(tag) + homeApps.sortedApps().map { it.pkg }.filter { it != tag })
             closeAllApps()
@@ -62,22 +58,15 @@ internal fun MainActivity.onHold(v: View) {
         v.parent === layout.topBar -> homeTop.topMenu(v)
         v.parent === homeApps.host -> appMenu(v)
         v.getTag(R.id.watchRow) is Prog -> watchMenu(v, v.getTag(R.id.watchRow) as Prog)
-        v === isl.cue -> isl.hold()
-        // Any other view on Home (a theme can bring its own): at least a way to Plume settings. Not over a panel, a menu or an edit.
         settingsScrim.visibility != View.VISIBLE && allApps.visibility != View.VISIBLE && activeMenu == null && setupDialog == null &&
             !homeApps.editing && !homeTop.editing && v.isShown ->
-            holdMenu(v, listOf(getString(R.string.plume_settings) to { unlock { openLauncherSettings() } }))
+            holdMenu(v, listOf(getString(R.string.plume_settings) to { openLauncherSettings() }))
     }
 }
 
-/** Hold OK on a row app: Move (OK places it), Remove from row (stays in All apps), App info. Locked: Open only. */
+/** Hold OK on a row app: Move (OK places it), Remove from row (stays in All apps), App info. */
 internal fun MainActivity.appMenu(v: View) {
     val pkg = v.tag as String
-    if (locked()) return holdMenu(v, listOf(
-        getString(R.string.open) to { v.performClick(); Unit },
-        getString(R.string.unlock_to_edit) to { unlock { v.requestFocus(); appMenu(v) } },
-        getString(R.string.plume_settings) to { unlock { openLauncherSettings() } }, // §4.7: settings from any tile
-    ))
     holdMenu(v, listOfNotNull(
         getString(R.string.move) to { homeApps.startEdit(grab = v, once = true) },
         if (pkg.startsWith(HDMI)) null else getString(R.string.change_app_picture) to {
@@ -96,7 +85,7 @@ internal fun MainActivity.appMenu(v: View) {
             openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null))
         },
         if (canUninstall(pkg)) getString(R.string.uninstall) to { uninstall(pkg) } else null,
-        getString(R.string.plume_settings) to { unlock { openLauncherSettings() } }, // §4.7: settings from any tile
+        getString(R.string.plume_settings) to { openLauncherSettings() },
     ))
 }
 
@@ -112,14 +101,12 @@ internal fun MainActivity.canUninstall(pkg: String): Boolean {
 internal fun MainActivity.appPictures(pkg: String, name: String) {
     if (settingsScrim.visibility != View.VISIBLE) showPanel()
     showPage(getString(R.string.change_app_picture), listOf(
-        page(getString(R.string.app_picture_icon), getString(R.string.app_picture_icon_hint)) { unlock { uploadAppPicture(pkg, name, false) } },
-        page(getString(R.string.banner), getString(R.string.app_picture_banner_hint)) { unlock { uploadAppPicture(pkg, name, true) } },
+        page(getString(R.string.app_picture_icon), getString(R.string.app_picture_icon_hint)) { uploadAppPicture(pkg, name, false) },
+        page(getString(R.string.banner), getString(R.string.app_picture_banner_hint)) { uploadAppPicture(pkg, name, true) },
         page(getString(R.string.reset_app_picture)) {
-            unlock {
-                AppPictures.reset(this, pkg)
-                homeApps.renderApps()
-                appPictures(pkg, name)
-            }
+            AppPictures.reset(this, pkg)
+            homeApps.renderApps()
+            appPictures(pkg, name)
         },
     ), crumb = name) {
         closeLauncherSettings()
@@ -178,8 +165,7 @@ internal fun MainActivity.uninstall(pkg: String) {
 /** Hold OK on a Continue Watching card: hide the show, or open its app rather than the episode. */
 internal fun MainActivity.watchMenu(v: View, p: Prog) {
     holdMenu(v, listOfNotNull(
-        if (locked()) null else getString(R.string.remove_from_cw) to { homeCards.hideWatch(p) },
-        if (!locked()) null else getString(R.string.unlock_to_edit) to { unlock { v.requestFocus(); watchMenu(v, p) } },
+        getString(R.string.remove_from_cw) to { homeCards.hideWatch(p) },
         p.pkg?.let { pkg ->
             getString(R.string.open_app) to {
                 (packageManager.getLeanbackLaunchIntentForPackage(pkg) ?: packageManager.getLaunchIntentForPackage(pkg))
@@ -187,13 +173,13 @@ internal fun MainActivity.watchMenu(v: View, p: Prog) {
                 Unit
             }
         },
-        getString(R.string.plume_settings) to { unlock { openLauncherSettings() } }, // §4.7: settings from any card
+        getString(R.string.plume_settings) to { openLauncherSettings() },
     ))
 }
 
 /** A small Plume-styled menu just above [anchor] (under it when [below]); Back closes it. [rows] builds its rows. */
-/** The card under a menu or the top bar's edit panel: glass, or the theme's solid card. */
-internal fun MainActivity.menuSurface(): LinearLayout = if (glassActive()) glassSurface(dp(14).toFloat()) else LinearLayout(this).apply {
+/** The card under a menu or the top bar's edit panel: solid dark card. */
+internal fun MainActivity.menuSurface(): LinearLayout = LinearLayout(this).apply {
     background = if (dark) rimCard(dp(12), false, solid = true) else GradientDrawable().apply {
         cornerRadius = dp(12).toFloat()
         setColor(0xFFF7F8FA.toInt())

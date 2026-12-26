@@ -5,19 +5,14 @@ import android.view.ViewGroup
 import android.widget.TextClock
 import android.widget.TextView
 
-/**
- * The clock block: the time, the date, and the weather and featured show under it.
- * Every view is nullable: a theme may place only some of them, and one that is absent is simply not styled.
- */
+/** The clock block: the time and the date. */
 internal class Clock(
     val column: ViewGroup?,   // the clock's column: parent of R.id.clock
     val time: TextClock?,     // R.id.clock
     val date: TextClock?,     // R.id.date
-    val weather: TextView?,   // R.id.weather
-    val featured: TextView?,  // R.id.featured
 ) {
     /** The block's text views, for the ink pass. */
-    val inkViews: List<TextView> = listOfNotNull(time, date, weather, featured)
+    val inkViews: List<TextView> = listOfNotNull(time, date)
 
     /** The time's and the date's patterns; the date keeps one pattern for 12 and 24 hour clocks. */
     fun applyFormats(time12: String, time24: String, date: String) {

@@ -1,9 +1,6 @@
 package dev.plume.home
 
-import dev.plume.settings.SettingsTransfer
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -19,11 +16,5 @@ class ClockFormatTest {
             assertFalse(pattern, ClockFormat.DATE.accepts(pattern))
         }
         assertFalse(ClockFormat.TIME.accepts("yyyy HH:mm"))
-    }
-
-    @Test fun backupUsesTheSameValidationAsTheEditor() {
-        val valid = mapOf("date_format" to "yyyy-MM-dd EEEE", "time_format" to "HH:mm")
-        assertEquals(valid, SettingsTransfer.portable(valid))
-        assertThrows(IllegalArgumentException::class.java) { SettingsTransfer.validate(mapOf("time_format" to "YYYY")) }
     }
 }

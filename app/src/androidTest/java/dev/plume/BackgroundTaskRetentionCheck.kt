@@ -23,12 +23,9 @@ internal class BackgroundTaskRetentionCheck(private val runner: Instrumentation)
         try {
             val version = targetContext.packageManager.getPackageInfo(targetContext.packageName, 0).versionName
             prefs.edit().putString("theme", "light").putBoolean("setup_shown", true)
-                .putString("seen_notes", version).putString("glass_style", "off").commit()
+                .putString("seen_notes", version).commit()
             checkStalledFetch("poster") { activity, url ->
                 activity.homeCards.loadPoster(ImageView(activity), url)
-            }
-            checkStalledFetch("preview") { activity, url ->
-                activity.isl.logo(url, ImageView(activity))
             }
         } finally {
             prefs.edit().clear().apply {

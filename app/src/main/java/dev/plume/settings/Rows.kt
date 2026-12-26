@@ -20,26 +20,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.plume.MainActivity
 import dev.plume.R
-import dev.plume.cue.CueView
-import dev.plume.home.editable
-import dev.plume.theme.Prop
-import dev.plume.home.ink
 import dev.plume.home.showsFocus
 import dev.plume.home.style
-import dev.plume.ui.panelShadow
 import dev.plume.ui.label
 import dev.plume.ui.OptionArt
 import dev.plume.ui.dp
-import dev.plume.wallpaper.Bing
-import dev.plume.wallpaper.ShowsWall
-import dev.plume.wallpaper.currentWallpaper
-import dev.plume.wallpaper.folderPhotos
-import dev.plume.wallpaper.glassActive
-import dev.plume.wallpaper.glassLook
-import dev.plume.wallpaper.mediaPhotoThumb
 import dev.plume.wallpaper.packDir
-import dev.plume.wallpaper.photoKey
-import dev.plume.wallpaper.savedPhotoSelection
 import dev.plume.wallpaper.videoThumb
 import dev.plume.wallpaper.remoteVideoThumb
 import dev.plume.wallpaper.isVthumbBlocked
@@ -60,21 +46,8 @@ import dev.plume.MainActivity.Companion.TOGGLE_OFF
 import dev.plume.MainActivity.Companion.CHOSEN
 import dev.plume.ui.DARK_BG
 
-/** A component-backed row is available only while its property can be edited. */
-internal fun MainActivity.showPropertyRow(row: Int): Boolean {
-    val prop = when (row) {
-        R.string.clock_size -> Prop.CLOCK_SIZE
-        R.string.clock_style -> Prop.CLOCK_FACE
-        R.string.row_size -> Prop.ROW_SIZE
-        R.string.row_position -> Prop.ROW_ALIGN
-        R.string.app_names -> Prop.NAMES
-        R.string.show_row -> Prop.CARDS_SHOW
-        R.string.cards_rows -> Prop.CARDS_ROWS
-        R.string.apps_when_hidden -> Prop.CARDS_DROP
-        else -> return true
-    }
-    return editable(prop) && (row != R.string.row_size || !homeApps.iconColumn() || homeApps.bannerStyle())
-}
+/** Every Classic Home row is always available to edit. */
+internal fun MainActivity.showPropertyRow(row: Int): Boolean = true
 
 /** Where [area] sits on the screen, with some room around it; null when it has no part on screen. */
 internal fun MainActivity.areaBounds(area: Int?): RectF? {
@@ -104,8 +77,8 @@ internal fun MainActivity.areaBounds(area: Int?): RectF? {
 /** The plate under the focused row: a white veil in dark, a white card in light (its shadow is the view's elevation). */
 internal fun MainActivity.plate(radius: Int) = GradientDrawable().apply {
     cornerRadius = dp(radius).toFloat()
-    setColor(if (dark) (if (glassActive()) 0x2EFFFFFF else 0x1FFFFFFF) else if (glassActive()) 0xC7FFFFFF.toInt() else Color.WHITE)
-    if (dark) setStroke(1, 0x14FFFFFF) // 1px, a hairline that catches the light
+    setColor(0x1FFFFFFF)
+    setStroke(1, 0x14FFFFFF) // 1px, a hairline that catches the light
 }
 
 /** The filled twin of an outlined Material Symbols icon (ms_x has ms_x_fill), or the icon itself. */
@@ -122,7 +95,6 @@ internal fun MainActivity.icon(res: Int, size: Int, color: Int) = ImageView(this
 internal fun MainActivity.groupTitle(text: String) = label(text, 13f, look).apply {
     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     setTextColor(look.valueInk())
-    panelShadow(look)
     setPadding(dp(16), dp(18), dp(16), dp(4))
 }
 
@@ -160,10 +132,9 @@ internal fun MainActivity.settingsRow(title: String, value: String, step: ((Int)
     // Choices that would squeeze the title go under it, across the row.
     val stacked = style?.art != null || options != null && (options.size > 2 || title.length + options.sumOf { it.first.length } > 26)
     val restyle = mutableListOf<(Boolean) -> Unit>()
-    val name = label(title, 16f, look).apply { setTextColor(look.restInk()); panelShadow(look) }
-    val sub = style?.sub?.let { label(it, 13f, look).apply { setTextColor(look.valueInk()); panelShadow(look) } }
-    // A team's or an event's logo, fetched once and kept (see CueView.logo); else the row's icon.
-    val iconView = style?.logo?.let { url -> ImageView(this).apply { isl.logo(url, this) } } ?: style?.icon?.let { icon(it, 24, look.iconInk(false)) }
+    val name = label(title, 16f, look).apply { setTextColor(look.restInk()) }
+    val sub = style?.sub?.let { label(it, 13f, look).apply { setTextColor(look.valueInk()) } }
+    val iconView = style?.icon?.let { icon(it, 24, look.iconInk(false)) }
     val line = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -199,7 +170,7 @@ internal fun MainActivity.settingsRow(title: String, value: String, step: ((Int)
             val opens = value.endsWith("›") // a row that opens a page ends in a chevron, not the "›" character
             val text = value.removeSuffix("›").trim()
             if (text.isNotEmpty()) {
-                val shown = label(text, 15f, look).apply { setTextColor(look.valueInk()); panelShadow(look) }
+                val shown = label(text, 15f, look).apply { setTextColor(look.valueInk()) }
                 end.addView(shown, LinearLayout.LayoutParams(wrap, wrap).apply { marginStart = dp(16) })
                 restyle += { f ->
                     shown.setTextColor(look.valueInk(f))
@@ -242,8 +213,8 @@ internal fun MainActivity.arrow(res: Int, color: Int) = getDrawable(res)!!.mutat
 /** The wallpaper as a big picture at the top of the main list, its name under it: what people change most. */
 internal fun MainActivity.heroRow(title: String, name: String, style: RowStyle, action: () -> Unit): View {
     val (choice, forDark) = style.thumb!!
-    val t = label(title, 16f, look).apply { setTextColor(look.restInk()); panelShadow(look) }
-    val n = label(name, 13f, look).apply { setTextColor(look.valueInk()); panelShadow(look) }
+    val t = label(title, 16f, look).apply { setTextColor(look.restInk()) }
+    val n = label(name, 13f, look).apply { setTextColor(look.valueInk()) }
     val chevron = icon(R.drawable.ms_chevron_right, 22, look.valueInk())
     return LinearLayout(this).apply {
         id = View.generateViewId()
@@ -280,7 +251,6 @@ internal fun MainActivity.choices(options: List<Pair<String, Int?>>, picked: Str
             gravity = Gravity.CENTER
             // Under the title the choices share the row's width, icon above name, so four of them still fit.
             if (stacked) { maxLines = 2; setPadding(dp(4), dp(6), dp(4), dp(6)) } else setPadding(dp(10), dp(5), dp(10), dp(5))
-            panelShadow(look)
             if (text == picked) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             iconRes?.let { res ->
                 val d = getDrawable(if (text == picked) filled(res) else res)!!.mutate().apply { setBounds(0, 0, dp(if (stacked) 20 else 16), dp(if (stacked) 20 else 16)) }
@@ -303,11 +273,10 @@ internal fun MainActivity.choices(options: List<Pair<String, Int?>>, picked: Str
             val c = if (on) (if (focused) look.focusInk() else look.restInk()) else look.valueInk(focused)
             p.setTextColor(c)
             p.compoundDrawablesRelative.filterNotNull().forEach { it.setTint(c) }
-            val accent = glassLook().accent()
             p.background = if (!on) null else GradientDrawable().apply {
                 cornerRadius = dp(9).toFloat()
-                setColor(accent?.let { it and 0xFFFFFF or ((if (focused) 0x4D else 0x33) shl 24) } ?: look.ink(if (focused) .16f else .09f))
-                setStroke(line, accent ?: look.ink(if (focused) .85f else .45f))
+                setColor(look.ink(if (focused) .16f else .09f))
+                setStroke(line, look.ink(if (focused) .85f else .45f))
             }
         }
     }
@@ -318,7 +287,7 @@ internal fun MainActivity.choices(options: List<Pair<String, Int?>>, picked: Str
 /** Choices drawn as small pictures of what they do ([OptionArt]), each with its name under it. */
 internal fun MainActivity.artChoices(kind: String, options: List<Pair<String, Int?>>, picked: String): Pair<View, (Boolean) -> Unit> {
     val cells = options.mapIndexed { i, (text, _) ->
-        Triple(OptionArt(kind, i, resources.displayMetrics.density), label(text, 13f, look).apply { gravity = Gravity.CENTER; panelShadow(look) }, text == picked)
+        Triple(OptionArt(kind, i, resources.displayMetrics.density), label(text, 13f, look).apply { gravity = Gravity.CENTER }, text == picked)
     }
     val box = LinearLayout(this).apply {
         for ((art, name, _) in cells) addView(LinearLayout(context).apply {
@@ -373,8 +342,6 @@ internal fun MainActivity.wallpaperThumb(choice: String, forDark: Boolean, big: 
             // 1920 px wide comes out 120 for a row, 480 for the hero card
             val small = BitmapFactory.Options().apply { inSampleSize = if (big) 4 else 16 }
             when {
-                choice == Bing.CHOICE -> BitmapFactory.decodeFile(Bing.file(this@wallpaperThumb).path, small)
-                choice == ShowsWall.CHOICE -> BitmapFactory.decodeFile(ShowsWall.file(this@wallpaperThumb).path, small)
                 choice.startsWith("file:") -> BitmapFactory.decodeFile(File(wallpaperDir(), choice.removePrefix("file:")).path, small)
                 choice.startsWith("pack:") -> BitmapFactory.decodeFile(File(packDir(), choice.removePrefix("pack:")).path, small)
                 choice.startsWith("video:") -> File(wallpaperDir(), choice.removePrefix("video:")).takeIf { it.isFile }?.let { videoThumb(it) }
@@ -384,15 +351,6 @@ internal fun MainActivity.wallpaperThumb(choice: String, forDark: Boolean, big: 
                     else videoScenes(this@wallpaperThumb).firstOrNull { it.file == fileName }?.let { remoteVideoThumb(it) }
                 }
                 choice == AERIAL_AUTO_CHOICE -> aerialAutoFile()?.let { videoThumb(it) }
-                choice.startsWith("photo:") -> choice.substringAfter(':').toLongOrNull()?.let { mediaPhotoThumb(it, big) }
-                choice.startsWith("folder:") -> {
-                    val ids = folderPhotos(contentResolver, choice)
-                    val active = choice == currentWallpaper(forDark)
-                    val selected = if (active) savedPhotoSelection() else emptySet()
-                    val id = prefs.getLong(photoKey(forDark), -1).takeIf { active && it in ids }
-                        ?: ids.firstOrNull { selected.isEmpty() || it in selected }
-                    id?.let { mediaPhotoThumb(it, big) }
-                }
                 else -> null
             }
         } catch (e: Exception) {
@@ -428,7 +386,7 @@ internal fun MainActivity.switch(on: Boolean): Pair<View, (Boolean) -> Unit> {
         val c = if (on) (if (focused) look.focusInk() else look.restInk()) else look.valueInk(focused)
         track.background = GradientDrawable().apply {
             cornerRadius = dp(12).toFloat()
-            if (on) setColor(glassLook().accent() ?: c) else setStroke(dp(2), c)
+            if (on) setColor(c) else setStroke(dp(2), c)
         }
         knob.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL

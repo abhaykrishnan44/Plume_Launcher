@@ -106,7 +106,7 @@
         android:clickable="true"
         android:visibility="gone">
 
-        <dev.plume.ui.GlassBox
+        <LinearLayout
             android:id="@+id/settingsPanel"
             android:layout_width="440dp"
             android:layout_height="match_parent"
@@ -163,6 +163,6 @@
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
                 android:textSize="14sp" />
-        </dev.plume.ui.GlassBox>
+        </LinearLayout>
     </FrameLayout>
 </FrameLayout>

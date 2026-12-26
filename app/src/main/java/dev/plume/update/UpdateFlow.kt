@@ -26,7 +26,6 @@ import dev.plume.settings.openLauncherSettings
 import dev.plume.settings.page
 import dev.plume.settings.renderSettings
 import dev.plume.settings.showPage
-import dev.plume.settings.unlock
 import dev.plume.setup.homePopup
 import dev.plume.ui.label
 import dev.plume.ui.dp
@@ -62,8 +61,8 @@ internal fun MainActivity.whatsNewCard() {
         getString(R.string.done) to { setupDialog?.dismiss() },
         getString(R.string.see_all_changes) to {
             setupDialog?.dismiss()
-            unlock { openLauncherSettings(R.string.updates); showUpdates() }
-        }, frosted = true, onClose = {
+            openLauncherSettings(R.string.updates); showUpdates()
+        }, onClose = {
             notesCard = null
             prefs.edit().putString("seen_notes", myVersion()).apply()
             updateBadge()
@@ -215,23 +214,9 @@ internal fun MainActivity.installUpdate(ver: String) {
             conn.connectTimeout = 5000
             conn.readTimeout = 5000
             val total = conn.contentLengthLong
-            ui.post { isl.updateDone = 0f; isl.show() }
             conn.inputStream.use { input ->
-                apk.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    var got = 0L
-                    var shown = 0
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        got += n
-                        val pc = if (total > 0) (got * 100 / total).toInt() else 0
-                        if (pc != shown) { shown = pc; ui.post { isl.updateDone = pc / 100f; isl.show() } }
-                    }
-                }
+                apk.outputStream().use { out -> input.copyTo(out) }
             }
-            ui.post { isl.updateDone = 1f; isl.show() }
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
             params.setAppPackageName(packageName)
             // Android 12+ can skip the confirm box when we're the app's installer; otherwise Android asks.
@@ -263,8 +248,6 @@ internal fun MainActivity.installUpdate(ver: String) {
         ui.post {
             if (isDestroyed) return@post
             if (!ok) {
-                isl.updateDone = -1f
-                isl.show()
                 updating = false
                 toast(getString(R.string.update_download_failed), long = true)
             }
@@ -287,8 +270,6 @@ internal fun MainActivity.installStatus(intent: Intent) {
         }
     }
     updating = false
-    isl.updateDone = -1f
-    isl.show()
     if (status != PackageInstaller.STATUS_SUCCESS) {
         File(cacheDir, ApkProvider.NAME).delete()
         val why = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)

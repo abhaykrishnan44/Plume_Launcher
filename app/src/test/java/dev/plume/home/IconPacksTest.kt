@@ -1,6 +1,5 @@
 package dev.plume.home
 
-import dev.plume.settings.SettingsTransfer
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -35,11 +34,5 @@ class IconPacksTest {
         assertNull(index.resolve("tv.example/.Main"))
         index.add("tv.example/.Main", "@drawable/good_icon")
         assertEquals("good_icon", index.resolve("tv.example/.Main"))
-    }
-
-    @Test fun settingsTransferAcceptsAnUnknownPackAndRejectsInvalidPackageNames() {
-        assertEquals("tv.unknown.pack", SettingsTransfer.portable(mapOf("icon_pack" to "tv.unknown.pack"))["icon_pack"])
-        for (bad in listOf("", "../pack", "tv.example/Activity", "a".repeat(256)))
-            assertThrows(IllegalArgumentException::class.java) { SettingsTransfer.validate(mapOf("icon_pack" to bad)) }
     }
 }

@@ -16,6 +16,20 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 
 ## Unreleased
 
+## 1.9.0
+
+### Highlights
+- **Dark, flat, and nearly half the size.** Removed the theme engine, Light/Wallpaper/Auto modes, Glass/Frosted/Clear blur layers, Cue, Weather, Lock/PIN, Backup/Restore, Gallery paintings, extra wallpaper sources, and unused translations.
+- **Faster & lighter.** APK dropped from 627 KB to 323 KB (~18,900 lines removed) with no blur shaders, notification listener, weather polling, or 60-second theme timer.
+
+### Removed
+- **Theme engine & modes.** Builds the Classic dark Home directly in code with solid rimmed cards and no glass overlay.
+- **Extra features & permissions.** Removed Cue, Weather, Lock/PIN, Backup/Restore, Bing/Shows/TMDB wallpapers, phone wallpaper upload UI, folder wallpapers, Gallery paintings, `SYSTEM_ALERT_WINDOW`, and storage media permissions.
+- **Languages & dead tests.** Removed unused translations (`ar`, `es`, `fr`, `it`, `pt-rBR`, `tr`) and obsolete theme/glass/CI UI scripts.
+
+### Kept
+- **Aerial Views & core Home.** Keeps Aerial Views video wallpapers and screensaver, built-in collection, local files, App row, Continue Watching, Clock, App pictures, Remote & Home, and in-app Updates.
+
 ## 1.8.2
 
 ### Improvements

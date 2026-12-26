@@ -1,8 +1,5 @@
 package dev.plume.home
 
-import dev.plume.ui.Backdrop
-import dev.plume.ui.FROSTED
-import dev.plume.ui.GlassLook
 import dev.plume.ui.lookOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -10,31 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BakedKeyTest {
-    private val look = lookOf(true, GlassLook(FROSTED, true, Backdrop.PICTURE))
+    private val look = lookOf()
     private val rev = 4
     private val radius = 8
 
-    @Test fun aSheenColourChangeBakesAgain() {
-        assertNotEquals("the top sheen", sheenKey(look, rev, radius), sheenKey(look.copy(sheenTop = 0x60FFFFFF), rev, radius))
-        assertNotEquals("the bottom sheen", sheenKey(look, rev, radius), sheenKey(look.copy(sheenBottom = 0x20FFFFFF), rev, radius))
-    }
-
     @Test fun aRimColourChangeBakesAgain() {
-        val key = rimBakeKey(look, rev, radius, lit = false, solid = false, frosted = false)
-        assertNotEquals("the top rim", key, rimBakeKey(look.copy(rimTop = 0x40FFFFFF), rev, radius, false, false, false))
-        assertNotEquals("the lit top rim", key, rimBakeKey(look.copy(rimTopLit = 0x60FFFFFF), rev, radius, false, false, false))
-        assertNotEquals("the side rim", key, rimBakeKey(look.copy(rimSide = 0x20FFFFFF), rev, radius, false, false, false))
-        assertNotEquals("the lit side rim", key, rimBakeKey(look.copy(rimSideLit = 0x40FFFFFF), rev, radius, false, false, false))
-    }
-
-    @Test fun aCardStopChangeBakesAgain() {
-        val key = cardBakeKey(look, rev, radius, lit = false)
-        assertNotEquals(key, cardBakeKey(look.copy(cardRestTop = look.cardRestTop + 1), rev, radius, false))
-        assertNotEquals(key, cardBakeKey(look.copy(cardRestBottom = look.cardRestBottom + 1), rev, radius, false))
-        assertNotEquals(cardBakeKey(look, rev, radius, lit = true),
-            cardBakeKey(look.copy(cardLitTop = look.cardLitTop + 1), rev, radius, true))
-        assertNotEquals(cardBakeKey(look, rev, radius, lit = true),
-            cardBakeKey(look.copy(cardLitBottom = look.cardLitBottom + 1), rev, radius, true))
+        val key = rimBakeKey(look, rev, radius, lit = false, solid = false)
+        assertNotEquals("the top rim", key, rimBakeKey(look.copy(rimTop = 0x40FFFFFF), rev, radius, false, false))
+        assertNotEquals("the lit top rim", key, rimBakeKey(look.copy(rimTopLit = 0x60FFFFFF), rev, radius, false, false))
+        assertNotEquals("the side rim", key, rimBakeKey(look.copy(rimSide = 0x20FFFFFF), rev, radius, false, false))
+        assertNotEquals("the lit side rim", key, rimBakeKey(look.copy(rimSideLit = 0x40FFFFFF), rev, radius, false, false))
     }
 
     @Test fun anOversizeEntryStaysCacheableAlone() {
@@ -46,16 +28,13 @@ class BakedKeyTest {
     }
 
     @Test fun aRadiusChangeBakesAgain() {
-        assertNotEquals(sheenKey(look, rev, 8), sheenKey(look, rev, 12))
-        assertNotEquals(cardBakeKey(look, rev, 8, lit = false), cardBakeKey(look, rev, 12, lit = false))
+        assertNotEquals(rimBakeKey(look, rev, 8, false, false), rimBakeKey(look, rev, 12, false, false))
     }
 
     @Test fun anIdenticalLookKeepsItsKey() {
-        val other = lookOf(true, GlassLook(FROSTED, true, Backdrop.PICTURE))
-        assertEquals(sheenKey(look, rev, radius), sheenKey(other, rev, radius))
-        assertEquals(cardBakeKey(look, rev, radius, lit = true), cardBakeKey(other, rev, radius, lit = true))
-        assertEquals(rimBakeKey(look, rev, radius, true, false, false), rimBakeKey(other, rev, radius, true, false, false))
-        assertNotEquals("a new revision rebakes", sheenKey(look, rev, radius), sheenKey(look, rev + 1, radius))
+        val other = lookOf()
+        assertEquals(rimBakeKey(look, rev, radius, true, false), rimBakeKey(other, rev, radius, true, false))
+        assertNotEquals("a new revision rebakes", rimBakeKey(look, rev, radius, false, false), rimBakeKey(look, rev + 1, radius, false, false))
     }
 
     @Test fun theCacheEvictsOldestFirstAndNeverExceedsAMegabyte() {

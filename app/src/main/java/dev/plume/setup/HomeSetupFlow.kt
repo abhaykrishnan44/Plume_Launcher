@@ -33,21 +33,13 @@ import dev.plume.MainActivity.Companion.WRITE_SECURE
 import dev.plume.MainActivity.Companion.fakeDevice
 import dev.plume.MainActivity.Companion.fakeSdk
 import dev.plume.R
-import dev.plume.cue.cancelCueAdb
 import dev.plume.home.App
 import dev.plume.home.repaintFocus
 import dev.plume.home.rimCard
 import dev.plume.settings.renderSettings
 import dev.plume.settings.settingsRow
-import dev.plume.ui.Backdrop
-import dev.plume.ui.FROSTED
 import dev.plume.ui.dp
-import dev.plume.wallpaper.applyGlass
 import dev.plume.wallpaper.currentWallpaper
-import dev.plume.wallpaper.frostedBlur
-import dev.plume.wallpaper.glassActive
-import dev.plume.wallpaper.glassLook
-import dev.plume.wallpaper.glassSurface
 import dev.plume.wallpaper.lanAddress
 import dev.plume.wallpaper.qrBitmap
 import dev.plume.wallpaper.returnTo
@@ -303,24 +295,12 @@ internal fun MainActivity.donePopup(): Unit {
 }
 
 /**
- * A card in the middle of the screen over the dimmed home screen, in the hold menus' colours.
- * [frosted] makes it Frosted glass whatever the Glass setting is, when there is a picture to blur.
+ * A card in the middle of the screen over the dimmed home screen, in the hold menus' dark colours.
  */
-internal fun MainActivity.homePopup(step: Int, title: String, body: String?, extra: View?, vararg buttons: Pair<String, () -> Unit>, frosted: Boolean = false, onClose: () -> Unit = {}) {
+internal fun MainActivity.homePopup(step: Int, title: String, body: String?, extra: View?, vararg buttons: Pair<String, () -> Unit>, onClose: () -> Unit = {}) {
     setupDialog?.let { setupDialog = null; it.dismiss() } // replaced, not closed: the dismiss listener leaves the flow alone
-    val frost = frosted && Backdrop.of(currentWallpaper()) != Backdrop.PLAIN
-    val card: LinearLayout = if (frost || glassActive()) glassSurface(dp(20).toFloat()).also { box ->
-        if (frost) {
-            // Its own blur, not the setting's: applyGlass sets it, also when the wallpaper loads after the card opens.
-            glassSurfaces.removeAll { it.get() === box.glass }
-            frostedCard = java.lang.ref.WeakReference(box.glass)
-            box.glass.setBlur(frostedBlur())
-        }
-    } else LinearLayout(this).apply {
-        background = if (dark) rimCard(dp(16), false, solid = true) else GradientDrawable().apply {
-            cornerRadius = dp(16).toFloat()
-            setColor(0xFFF7F8FA.toInt())
-        }
+    val card = LinearLayout(this).apply {
+        background = rimCard(dp(16), false, solid = true)
     }
     card.apply {
         orientation = LinearLayout.VERTICAL
@@ -346,10 +326,9 @@ internal fun MainActivity.homePopup(step: Int, title: String, body: String?, ext
     dialog.window?.run {
         setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         setLayout(dp(if (extra != null) 600 else 480), ViewGroup.LayoutParams.WRAP_CONTENT)
-        setDimAmount((if (frost) FROSTED else glassLook().active)?.dim ?: 0.6f) // glass shows what is behind, so it needs less dimming
+        setDimAmount(0.6f)
     }
     dialog.setOnDismissListener {
-        if (cueAdbDialog === dialog) cancelCueAdb()
         if (setupDialog !== dialog) return@setOnDismissListener
         setupDialog = null // closed with Back or a button: setup stops here, and Settings can start it again
         setupStep = 0

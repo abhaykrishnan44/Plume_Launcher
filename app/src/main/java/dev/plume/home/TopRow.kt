@@ -15,12 +15,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.plume.HomeOverride
-import dev.plume.theme.Component
-import dev.plume.theme.Prop
 import dev.plume.MainActivity
 import dev.plume.R
 import dev.plume.ui.secondary
-import dev.plume.ui.panelShadow
 import dev.plume.ui.label
 import dev.plume.ui.DARK_TEXT_2
 import dev.plume.home.TopBar
@@ -29,8 +26,6 @@ import dev.plume.home.menuSurface
 import dev.plume.home.popupMenu
 import dev.plume.remote.Remap
 import dev.plume.ui.dp
-import dev.plume.settings.locked
-import dev.plume.settings.unlock
 import dev.plume.settings.closeLauncherSettings
 import dev.plume.settings.plate
 import dev.plume.settings.settingsRow
@@ -40,7 +35,7 @@ class TopRow(private val a: MainActivity, internal val bar: LinearLayout?, inter
     /** The bar's icons in their default order, with the key each is saved under. */
     companion object {
         internal val TOP_KEYS = linkedMapOf(R.id.wifi to "wifi", R.id.sourcesButton to "sources", R.id.allAppsButton to "apps",
-            R.id.systemSettings to "system", R.id.launcherSettings to "plume", R.id.timerButton to "timer", R.id.powerButton to "power",
+            R.id.systemSettings to "system", R.id.launcherSettings to "plume", R.id.powerButton to "power",
             R.id.recentsButton to "recents", R.id.screensaverButton to "screensaver")
     }
 
@@ -88,11 +83,11 @@ class TopRow(private val a: MainActivity, internal val bar: LinearLayout?, inter
      * way, before any box can claim the key ([cueBeside]). Otherwise the ends keep focus.
      */
     internal fun stop() = Stop<View>(
-        id = a.component(Component.TOP_BAR)?.name ?: "topBar",
+        id = "topBar",
         box = { viewBox(bar)?.takeIf { shownTop().isNotEmpty() } },
         entry = { _, _ -> entry() },
         owns = { v -> v.parent === bar },
-        step = { v, key -> stepIcon(v, key) ?: cueBeside(v, key) },
+        step = { v, key -> stepIcon(v, key) },
         edge = { v, key -> when (key) {
             KeyEvent.KEYCODE_DPAD_LEFT -> if (v.id == shownTop().firstOrNull()) v else null
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (v.id == shownTop().lastOrNull()) v else null
@@ -101,27 +96,12 @@ class TopRow(private val a: MainActivity, internal val bar: LinearLayout?, inter
         } },
     )
 
-    /**
-     * The Cue pill, when it is on screen and lies [key]'s way from [v] (Left from the bar's first icon, Right from its last).
-     * Rule 1 of [navFlow] calls this before the box search, so a box further left, like the apps column in Rail, cannot take it.
-     */
-    private fun cueBeside(v: View, key: Int): View? {
-        if (key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT) return null
-        val cue = cue() ?: return null
-        val from = viewBox(v) ?: return null
-        val to = viewBox(cue) ?: return null
-        return cue.takeIf { liesToward(key, from, to) }
-    }
-
-    /** The Cue pill, while it is on screen. Focus reaches it from the bar's end icon, see [cueBeside]. */
-    private fun cue(): View? = with(a) { isl.cue.takeIf { it.visibility == View.VISIBLE } }
-
     /** The icons the bar shows, in order: the saved list, or all of them. Plume settings is always on it. */
     internal fun topOrder(): List<Int> {
         with(a) {
             val all = TOP_KEYS.values.toList()
             // Power, Recent apps and Screensaver are not on the bar until someone adds them.
-            return keys(TopBar.parse(value(Prop.TOP_ORDER), all, all - setOf("power", "recents", "screensaver"), "plume"))
+            return keys(TopBar.parse(prefs.getString("top_bar", null), all, all - setOf("power", "recents", "screensaver"), "plume"))
         }
     }
 
@@ -173,7 +153,7 @@ class TopRow(private val a: MainActivity, internal val bar: LinearLayout?, inter
 
     internal fun saveTopOrder(order: List<Int>) {
         with(a) {
-            setValue(Prop.TOP_ORDER, keyList(order).joinToString(","))
+            prefs.edit().putString("top_bar", keyList(order).joinToString(",")).apply()
         }
     }
 
@@ -205,22 +185,16 @@ class TopRow(private val a: MainActivity, internal val bar: LinearLayout?, inter
         }
     }
 
-    /** Hold OK on a top-bar icon: edit the bar right there. With a PIN set, Plume asks for it first. */
+    /** Hold OK on a top-bar icon: edit the bar right there. */
     internal fun topMenu(v: View) {
         with(a) {
-            if (editing || !editable(Prop.TOP_ORDER)) return
-            if (locked()) return unlock {
-                if (settingsScrim.visibility == View.VISIBLE) closeLauncherSettings()
-                v.requestFocus()
-                topMenu(v)
-            }
+            if (editing) return
             startTopEdit(v)
         }
     }
 
     internal fun startTopEdit(v: View) {
         with(a) {
-            if (!editable(Prop.TOP_ORDER)) return
             val shown = shownTop()
             // Offer icons past the limit in the panel. Sources with no input keeps its place.
             topLive = topOrder().filter { it in shown || it == R.id.sourcesButton && !hasSources() }
@@ -229,9 +203,9 @@ class TopRow(private val a: MainActivity, internal val bar: LinearLayout?, inter
             panel.orientation = LinearLayout.VERTICAL
             panel.setPadding(dp(20), dp(14), dp(20), dp(14))
             panel.minimumWidth = dp(360)
-            val small = { text: String -> label(text, 13f, look).apply { setTextColor(look.valueInk()); panelShadow(look) } }
+            val small = { text: String -> label(text, 13f, look).apply { setTextColor(look.valueInk()) } }
             trayCount = small("").also { panel.addView(it) }
-            trayName = label("", 17f, look).apply { setTextColor(look.focusInk()); panelShadow(look) }
+            trayName = label("", 17f, look).apply { setTextColor(look.focusInk()) }
                 .also { panel.addView(it, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(2) }) }
             panel.addView(small(getString(R.string.top_more)), LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(14) })
             trayIcons = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(44) }
@@ -295,7 +269,7 @@ class TopRow(private val a: MainActivity, internal val bar: LinearLayout?, inter
                     }
                 }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { if (row.childCount > 0) marginStart = dp(8) })
             }
-            if (row.childCount == 0) row.addView(label(getString(R.string.top_all_on), 15f, look).apply { setTextColor(look.restInk()); panelShadow(look) })
+            if (row.childCount == 0) row.addView(label(getString(R.string.top_all_on), 15f, look).apply { setTextColor(look.restInk()) })
             focus?.let { id -> trayView(id)?.requestFocus() }
         }
     }
@@ -540,7 +514,7 @@ class TopRow(private val a: MainActivity, internal val bar: LinearLayout?, inter
                         if (src.pkg in pinned) getString(R.string.in_row) else null,
                     ).joinToString(" · ")
                     rowIcon(settingsRow(src.label, state) { dismiss(); launch(src) }, src.icon).also { row ->
-                        row.setOnLongClickListener { dismiss(); unlock { togglePin(src) }; true } // hold OK: in or out of the home row
+                        row.setOnLongClickListener { dismiss(); togglePin(src); true } // hold OK: in or out of the home row
                     }
                 }
                 val hint = if (hdmi.isEmpty()) null else label(getString(R.string.sources_hint), 12f, look).apply {

@@ -17,10 +17,8 @@ import dev.plume.home.appTile
 import dev.plume.home.fitAcross
 import dev.plume.home.homeFocusable
 import dev.plume.home.shareWidth
-import dev.plume.theme.ThemeFile
 import dev.plume.ui.pill
 import dev.plume.ui.dp
-import dev.plume.wallpaper.glassActive
 
 /**
  * All apps: the frame both overlay screens share (title, empty text, the header row), the grid of apps and the
@@ -75,7 +73,7 @@ internal class AllApps(private val a: MainActivity) {
         val containerWidth = allApps.width.takeIf { it > 0 } ?: a.window.decorView.width.takeIf { it > 0 }
             ?: a.resources.displayMetrics.widthPixels
         val box = containerWidth - allApps.paddingLeft - allApps.paddingRight
-        val columns = fitAcross(box, a.dp(130), gap, ThemeFile.MAX_COLUMNS)
+        val columns = fitAcross(box, a.dp(130), gap, 8)
         grid.columnCount = columns
         val rows = (list.size + columns - 1) / columns
         for ((index, app) in list.withIndex()) {
@@ -109,7 +107,7 @@ internal class AllApps(private val a: MainActivity) {
         val margin = if (recent) 0 else a.dp(48)
         allApps.setPadding(margin, if (recent) containerHeight / 14 else a.dp(28), margin, a.dp(28))
         // Recent apps sits on the bare wallpaper, like the home screen: no scrim (text colour and shadow give contrast).
-        allApps.setBackgroundColor(if (recent || a.glassActive()) Color.TRANSPARENT else a.ground)
+        allApps.setBackgroundColor(if (recent) Color.TRANSPARENT else a.ground)
         // Recent apps titles itself like Continue Watching; All apps keeps its own title.
         title.apply {
             setText(if (recent) R.string.recent_apps else R.string.all_apps)
@@ -138,9 +136,7 @@ internal class AllApps(private val a: MainActivity) {
     /** Show the frame over the home screen. */
     fun reveal(recent: Boolean) {
         a.allApps.visibility = View.VISIBLE
-        // Glass shows the wallpaper here, so the home screen under the grid has to go; without glass the opaque
-        // background covers it anyway.
-        a.findViewById<View>(R.id.content).visibility = if (recent || a.glassActive()) View.INVISIBLE else View.VISIBLE
+        a.findViewById<View>(R.id.content).visibility = if (recent) View.INVISIBLE else View.VISIBLE
         a.homeFocusable(false)
     }
 }

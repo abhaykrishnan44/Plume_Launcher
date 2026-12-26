@@ -26,7 +26,7 @@ internal class HomeLayout(a: MainActivity) {
     val topIcons: Map<Int, ImageView> = TopRow.TOP_KEYS.keys.mapNotNull { id -> a.findViewById<ImageView>(id)?.let { id to it } }.toMap()
     val vpnIndicator: ImageView? = a.findViewById(R.id.vpnIndicator)
     val clock: Clock = Clock(a.findViewById<View>(R.id.clock)?.parent as? ViewGroup,
-        a.findViewById(R.id.clock), a.findViewById(R.id.date), a.findViewById(R.id.weather), a.findViewById(R.id.featured))
+        a.findViewById(R.id.clock), a.findViewById(R.id.date))
     val appsTitle: TextView? = a.findViewById(R.id.appsTitle)
     val appScroll: View? = a.findViewById(R.id.appScroll)
     val appRow: ViewGroup? = a.findViewById(R.id.appRow)

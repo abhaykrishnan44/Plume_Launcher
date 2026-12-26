@@ -15,10 +15,10 @@ internal fun packPhotoName(file: String) = file.substringBeforeLast('.').replace
     .replace('_', ' ').replace('-', ' ')
 
 internal fun wallpaperAfterAuroraRemoval(saved: String?, packDir: File): String = when (saved) {
-    null -> Bing.CHOICE
+    null -> "plain:Pure black"
     "res:Arctic Aurora" -> {
         val file = "05_Arctic_Aurora.webp"
-        if (File(packDir, file).isFile) "pack:$file" else Bing.CHOICE
+        if (File(packDir, file).isFile) "pack:$file" else "plain:Pure black"
     }
     else -> saved
 }

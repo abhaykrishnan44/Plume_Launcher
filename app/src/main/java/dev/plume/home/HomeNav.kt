@@ -113,25 +113,6 @@ internal fun liesToward(key: Int, from: Box, to: Box): Boolean = focusDir(key).l
  */
 internal fun MainActivity.homeNav(v: View, key: Int): View? {
     val stops = listOf(homeApps.stop(), homeCards.stop(), homeTop.stop())
-    val cue = isl.cue
-    val cards = stops[1].takeIf { homeCards.overlay && homeCards.rowShow() == "down" && homeCards.watchList.isNotEmpty() }
-    val hidden = cards?.takeUnless { homeCards.rowOut }
-    fun reveal(stop: Stop<View>, from: String?): View? {
-        homeCards.revealedFrom = from
-        homeCards.revealedFromCue = v === cue
-        homeCards.rowOut = true
-        homeCards.placeRow(animate = false)
-        return stop.entry(from.orEmpty(), KeyEvent.KEYCODE_DPAD_DOWN) // a reveal only happens on Down
-    }
-    // Cue owns its keys until Down leaves its bottom control. Down goes to the box under the Cue (apps, cards, or a
-    // revealed overlay), never back up to the bar; apps-first is only the fallback when no box lies below.
-    if (v === cue) return isl.key(key) {
-        when (val move = navFlow(stops.take(2), null, key, viewBox(cue), hidden = hidden)) {
-            is Nav.Focus -> move.view
-            is Nav.Reveal -> reveal(move.stop, null)
-            else -> null
-        } ?: homeApps.entry() ?: homeCards.first() ?: hidden?.let { reveal(it, null) }
-    }
     val owner = stops.firstOrNull { it.owns(v) }
     // The focused view's own box, clipped to its component's viewport: a tile in a scrolled row lies partly outside it.
     // But the glide can leave the focused tile entirely outside for a moment (SnapScrollView lets focus run a whole row
@@ -139,12 +120,7 @@ internal fun MainActivity.homeNav(v: View, key: Int): View? {
     // of reaching the rows below. The viewport itself is then the best evidence of where focus is, so stand it in.
     val box = owner?.box()
     val src = viewBox(v)?.clipped(box) ?: box
-    val revealed = cards?.takeIf { homeCards.rowOut }
-    return when (val move = navFlow(stops, v, key, src, revealed, homeCards.revealedFrom, hidden)) {
-        is Nav.Reveal -> reveal(move.stop, owner?.id)
-        is Nav.Unreveal -> move.view ?: homeFallback(cue.takeIf { homeCards.revealedFromCue }, homeApps, homeCards, homeTop)
-        else -> move.view
-    }
+    return navFlow(stops, v, key, src).view
 }
 
 /** [v]'s bounds in window coordinates; null when it cannot be seen or has no area (GONE, INVISIBLE, not shown, 0 px). */

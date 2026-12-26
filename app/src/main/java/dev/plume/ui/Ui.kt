@@ -18,6 +18,15 @@ import java.net.URL
 
 fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+internal inline fun <reified T : View> View.ancestor(): T? {
+    var p = parent
+    while (p != null) {
+        if (p is T) return p
+        p = p.parent
+    }
+    return null
+}
+
 /** A one-line label in the style's ink, cut at its end when it does not fit. */
 internal fun Context.label(text: String, size: Float, look: Look) = TextView(this).apply {
     this.text = text
@@ -36,17 +45,10 @@ internal fun Context.fittingLabel(text: String, size: Float, look: Look) = Fitti
     ellipsize = TextUtils.TruncateAt.END
 }
 
-/** Supporting text: the secondary grey in dark mode, [lightAlpha] of the main colour in light mode. */
-internal fun TextView.secondary(lightAlpha: Float, look: Look) = if (look.dark) setTextColor(look.text2) else alpha = lightAlpha
+/** Supporting text: the secondary grey. */
+internal fun TextView.secondary(@Suppress("UNUSED_PARAMETER") lightAlpha: Float, look: Look) = setTextColor(look.text2)
 
-/** A soft shadow under panel text, as the wallpaper's colour shows through the glass. */
-internal fun TextView.panelShadow(look: Look) {
-    if (look.glass.active != null) {
-        setShadowLayer(context.dp(3).toFloat(), 0f, context.dp(1).toFloat(), if (look.dark) 0x73000000 else 0x59FFFFFF)
-    }
-}
-
-/** A button in the home row's tile style (glass or rim card, rise on focus); [small] for the quiet ones. */
+/** A button in the home row's solid dark card style (rise on focus); [small] for the quiet ones. */
 internal fun MainActivity.pill(text: String, small: Boolean = false, onClick: () -> Unit) = LinearLayout(this).apply {
     id = View.generateViewId()
     gravity = Gravity.CENTER

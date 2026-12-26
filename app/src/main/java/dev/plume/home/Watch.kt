@@ -6,7 +6,6 @@ import android.media.tv.TvContract
 import android.net.Uri
 import dev.plume.MainActivity.Companion.WATCH_NEXT
 import dev.plume.R
-import dev.plume.wallpaper.ShowsWall
 
 internal const val PER_APP = 3 // Continue Watching items per app ahead of the rest
 internal const val ROW_CARDS = 20 // the most cards a row holds
@@ -215,7 +214,7 @@ internal class Watch(private val context: Context, private val prefs: SharedPref
                 val pkg = str("package_name")
                 val thumbnail = str("thumbnail_uri")
                 val poster = str("poster_art_uri")
-                val widePoster = poster?.takeIf { ShowsWall.wide(false, num("poster_art_aspect_ratio").toInt()) }
+                val widePoster = poster?.takeIf { num("poster_art_aspect_ratio").toInt() == 0 } // ASPECT_RATIO_16_9 = 0
                 val tmdbType = when (str("type")?.toIntOrNull()) {
                     TvContract.PreviewPrograms.TYPE_MOVIE -> "movie"
                     TvContract.PreviewPrograms.TYPE_TV_SERIES, TvContract.PreviewPrograms.TYPE_TV_SEASON,

@@ -151,7 +151,6 @@ internal class RecentWindows(private val a: MainActivity, private val open: () -
         val from = at
         if (from == to.toFloat()) return place(from, width, gap)
         if (!a.homeApps.animationsOn() || !ValueAnimator.areAnimatorsEnabled()) return place(to.toFloat(), width, gap)
-        a.glass.kick(400) // the frost follows the windows while they move
         motion = ValueAnimator.ofFloat(from, to.toFloat()).apply {
             duration = 300
             interpolator = EASE

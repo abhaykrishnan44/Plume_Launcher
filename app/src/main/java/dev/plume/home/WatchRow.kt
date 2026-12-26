@@ -1,8 +1,5 @@
 package dev.plume.home
 
-import dev.plume.theme.Component
-import dev.plume.theme.Prop
-import dev.plume.theme.NodeType
 import dev.plume.MainActivity.Companion.CARDS_AHEAD
 import dev.plume.MainActivity.Companion.WRITE_EPG
 import dev.plume.MainActivity.Companion.DARK_SURFACE
@@ -98,10 +95,6 @@ internal fun fitAcross(width: Int, min: Int, gap: Int, max: Int): Int = ((width 
 internal const val CARD_MIN_DP = 180
 
 class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, internal val title: CrossfadeLabel?, internal val scroll: View?) {
-    private val cardsNode = a.component(Component.CARDS)
-    internal val overlay = cardsNode?.parent == NodeType.STACK
-    internal var revealedFrom: String? = null
-    internal var revealedFromCue = false
     internal val titleAlpha = title?.alpha ?: 1f // the row title's own alpha from the layout, read before placeRow fades it
     internal var rowOut = false // "Show row: On Down": the bottom row has focus, so it's slid in
     internal var lastCard: View? = null
@@ -112,7 +105,7 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
     internal var switching = false // the next list is another source of the same row: its cards are swapped in place
     internal val loading = java.util.Collections.synchronizedSet(HashSet<String>())
     internal var cardsPage = false
-    /** Poster decode width in px; 0 is the card row's default. The carousel asks for art wide enough for its wide panel. */
+    /** Poster decode width in px; 0 is the card row's default. */
     internal var posterWide = 0
 
     /** Where the new content of a source change comes from: +1 right or below, -1 left or above (the key's direction). */
@@ -127,9 +120,6 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
         }
     }
 
-    /** `cards.view: "carousel"`: expanding panels instead of the card row; null for the row. */
-    internal val carousel = if (cardsNode?.view == "carousel" && host != null && scroll is SnapScrollView) Carousel(a, this, host, scroll) else null
-
     private fun cardsAcross() = with(a) { fitAcross(gridWidth(), dp(CARD_MIN_DP), dp(look.space.gridGap), 4) }
 
     /**
@@ -140,7 +130,6 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
 
     /** Gives every built card (and the stand-in) its current [cardWidth]: the column, its poster at 2:1, its progress bar. */
     private fun fitCards(row: LinearLayout) {
-        carousel?.let { it.fit(); return }
         val h = cardWidth(cardsAcross() - 1) / 2
         for (i in 0 until row.childCount) {
             val col = row.getChildAt(i) as? LinearLayout ?: continue
@@ -165,7 +154,7 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
         val watchScroll = scroll ?: return null
         val watchRow = host ?: return null
         return if (watchScroll.visibility != View.VISIBLE) null
-            else carousel?.panelAt() ?: lastCard?.takeIf { it.isAttachedToWindow } ?: (watchRow.getChildAt(0) as? ViewGroup)?.getChildAt(0)
+            else lastCard?.takeIf { it.isAttachedToWindow } ?: (watchRow.getChildAt(0) as? ViewGroup)?.getChildAt(0)
     }
 
     /** The title when By title makes it selectable, as it is for the cards' entry rule (Q4), else null. */
@@ -194,10 +183,9 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
 
     /** §4.5's cards row: its title and its cards, entered by the Q4 rule, with the cards' own Up/Down and edges. */
     internal fun stop() = Stop<View>(
-        id = a.component(Component.CARDS)?.name ?: "cards",
-        box = { contentBox(scroll)?.takeIf { watchList.isNotEmpty() && !(overlay && rowShow() == "down" && !rowOut) } },
-        // Q4, the one rule of any theme: Down from the apps lands on the title when it can take focus; any other way in lands on a card.
-        entry = { from, key -> if (from == a.component(Component.APPS)?.name && key == KeyEvent.KEYCODE_DPAD_DOWN) titleOrNull() ?: first() else first() },
+        id = "cards",
+        box = { contentBox(scroll)?.takeIf { watchList.isNotEmpty() } },
+        entry = { from, key -> if (from == APPS_ID && key == KeyEvent.KEYCODE_DPAD_DOWN) titleOrNull() ?: first() else first() },
         owns = { v -> v === title || v.getTag(R.id.watchRow) is Prog },
         step = { v, key -> step(v, key) },
         edge = { v, key ->
@@ -263,9 +251,7 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
     /** By title with at least two sources: the title is a pill you can select. */
     internal fun canCycle() = with(a) { cardsMode() == ShowRows.BY_TITLE && cardSources.size > 1 }
 
-    // A pack can hide the row heading while By title still needs the same view as a source switcher.
-    private fun titleVisibility(rowVisibility: Int) =
-        if (cardsNode?.title == false && !canCycle()) View.GONE else rowVisibility
+    private fun titleVisibility(rowVisibility: Int) = rowVisibility
 
     /** By title: Left or Right on the title shows the next or the previous source. */
     internal fun cycleSource(d: Int) {
@@ -398,7 +384,7 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
         }
     }
 
-    internal fun cardsMode() = with(a) { ShowRows.mode(value(Prop.CARDS_ROWS)) }
+    internal fun cardsMode() = with(a) { ShowRows.mode(prefs.getString("cards_rows", null)) }
 
     internal fun showWatchNext(cards: Cards) {
         val watchRow = host ?: return
@@ -432,7 +418,6 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
             placeRow(animate = false)
             // ~16 ms per card here and only four show at once: the first four now, the next four on the next frame.
             addCardsTo(3)
-            carousel?.reset()
             watchRow.post { fitInk() }
             ui.post { if (watchKey == key) addCardsTo(CARDS_AHEAD - 1) } // unless a newer list replaced this one
             if (focusedAt >= 0) {
@@ -448,10 +433,10 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
     }
 
     /** "always", "down" (hidden until Down reaches it) or "never". */
-    internal fun rowShow() = with(a) { value(Prop.CARDS_SHOW).takeIf { it in ROW_SHOW } ?: "always" }
+    internal fun rowShow() = with(a) { prefs.getString("row_show", null)?.takeIf { it in ROW_SHOW } ?: "always" }
 
     /** While the bottom row is hidden, the app row drops into its space (true) or stays where it is. */
-    internal fun rowDrops() = with(a) { value(Prop.CARDS_DROP).toBoolean() }
+    internal fun rowDrops() = with(a) { prefs.getBoolean("row_drop", false) }
 
     /** "Icons" in the shows row: source marks in colour (true) or monochrome, apart from the app row's icon style. */
     internal fun cwColour() = with(a) { prefs.getBoolean("cw_colour", false) }
@@ -468,7 +453,7 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
         with(a) {
             val show = rowShow()
             val has = watchList.isNotEmpty()
-            val place = ShowRows.placement(show, has, overlay || rowDrops(), rowOut)
+            val place = ShowRows.placement(show, has, rowDrops(), rowOut)
             // With no shows, an invisible stand-in card holds the row's height, so the apps don't fall to the bottom.
             if (!has && place.spacer && watchRow.childCount == 0) watchRow.addView(watchCard(Prog(" ", " ", 0, null, null, null), 0))
             else if (!has && !place.spacer && watchRow.childCount > 0) watchRow.removeAllViews()
@@ -477,55 +462,13 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
                 ShowRows.Vis.HELD -> View.INVISIBLE // invisible keeps its space
                 ShowRows.Vis.SHOWN -> View.VISIBLE
             }
-            watchScroll.visibility = if (overlay && place.hidden) View.GONE else vis
-            if (overlay) coverApps(watchScroll.visibility == View.VISIBLE)
+            watchScroll.visibility = vis
             watchTitle.visibility = titleVisibility(watchScroll.visibility)
-            val rowY = if (overlay) 0f else ShowRows.drop(show, has, rowDrops(), rowOut, dropSpan(), dp(24).toFloat())
+            val rowY = ShowRows.drop(show, has, rowDrops(), rowOut, dropSpan(), dp(24).toFloat())
             watchTitle.rowSlide(rowY, if (place.hidden) 0f else if (a.showsFocus(watchTitle)) 1f else titleAlpha, animate)
             watchScroll.rowSlide(rowY, if (place.hidden) 0f else 1f, animate)
-            carousel?.dots?.let { it.visibility = watchScroll.visibility; it.rowSlide(rowY, if (place.hidden) 0f else 1f, animate) }
             settleAppsRow(animate)
-            // The rows are layers: they move and fade without a layout, so the frost has to be told to follow them.
-            glass.kick(if (animate) 320 else 0)
         }
-    }
-
-    /** The apps scroller's bottom padding as Home set it, read once before [coverApps] first changes it. */
-    private var appsPadBottom = -1
-
-    /**
-     * An overlay row covers the bottom of the apps grid. While it shows, the apps scroller gets padding for the part it
-     * covers and scrolls to its end, so the last rows sit above the row; on hide the padding goes back. Only a vertical
-     * apps ScrollView is handled: a horizontal row is not covered this way.
-     */
-    private fun coverApps(shown: Boolean) {
-        val apps = a.layout.appScroll as? android.widget.ScrollView ?: return
-        if (appsPadBottom < 0) appsPadBottom = apps.paddingBottom
-        val block = scroll?.parent as? View ?: return
-        if (!shown) {
-            apps.setPadding(apps.paddingLeft, apps.paddingTop, apps.paddingRight, appsPadBottom)
-            return
-        }
-        fun fit(v: View) {
-            // The cards may have been hidden again before this layout pass: then there is nothing to cover.
-            if (scroll?.visibility != View.VISIBLE) return
-            val appAt = IntArray(2).also { apps.getLocationInWindow(it) }
-            val blockAt = IntArray(2).also { v.getLocationInWindow(it) }
-            val covered = maxOf(0, appAt[1] + apps.height - blockAt[1])
-            apps.setPadding(apps.paddingLeft, apps.paddingTop, apps.paddingRight, appsPadBottom + covered)
-            val child = apps.getChildAt(0)
-            val end = maxOf(0, (child?.height ?: 0) + apps.paddingTop + apps.paddingBottom - apps.height)
-            apps.smoothScrollTo(0, end)
-            a.glass.kick(320) // the scroll moves the tiles: the frost follows
-        }
-        // The cards' place is only known after their layout pass; when none is pending, it is known now.
-        if (!block.isLayoutRequested) fit(block)
-        else block.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
-            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
-                v.removeOnLayoutChangeListener(this)
-                fit(v)
-            }
-        })
     }
 
     /**
@@ -553,7 +496,6 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
      * bigger ones. Progress sits on the artwork's bottom edge; title and details (source, episode, time left) go underneath.
      */
     internal fun watchCard(p: Prog, index: Int): View {
-        carousel?.let { return it.panel(p, index) }
         with(a) {
             val gap = dp(look.space.gridGap)
             val w = cardWidth(index)
@@ -654,7 +596,6 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
                 if (bmp != null) { img.tag = p.image; img.setTag(R.id.poster_loaded, p.image); img.setImageDrawable(BitmapDrawable(resources, bmp)) }
                 else { img.setImageDrawable(ColorDrawable(Color.TRANSPARENT)); img.setTag(R.id.poster_loaded, null); loadPoster(img, p.image) }
             }
-            carousel?.bind(col, p)
         }
     }
 
@@ -688,10 +629,9 @@ class WatchRow(private val a: MainActivity, internal val host: LinearLayout?, in
             val kept = minOf(watchRow.childCount, watchList.size)
             // A new source starts at its first show, at the start of the row.
             if (watchRow.hasFocus()) (watchRow.getChildAt(0) as ViewGroup).getChildAt(0).requestFocus()
-            if (carousel != null) carousel.select(0) else (watchScroll as? android.widget.HorizontalScrollView)?.smoothScrollTo(0, 0)
-            // Only the cards on screen move, left to right; the ones past them change at once. Carousel text fades with its
-            // panel's width, so its panels change content at once.
-            for (i in 0 until kept) bindCard(watchRow.getChildAt(i) as ViewGroup, watchList[i], fade = i < 4 && carousel == null, delay = i * STAGGER_MS)
+            (watchScroll as? android.widget.HorizontalScrollView)?.smoothScrollTo(0, 0)
+            // Only the cards on screen move, left to right; the ones past them change at once.
+            for (i in 0 until kept) bindCard(watchRow.getChildAt(i) as ViewGroup, watchList[i], fade = i < 4, delay = i * STAGGER_MS)
             for (i in watchRow.childCount - 1 downTo kept) {
                 val col = watchRow.getChildAt(i)
                 if (col.hasFocus()) (watchRow.getChildAt(kept - 1) as ViewGroup).getChildAt(0).requestFocus()

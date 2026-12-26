@@ -20,7 +20,6 @@ import android.view.accessibility.AccessibilityEvent
 import dev.plume.allapps.HomePress
 import dev.plume.home.AppRowOverlay
 import dev.plume.allapps.RecentPreviews
-import dev.plume.cue.CueOverlay
 import dev.plume.remote.Remap
 import dev.plume.setup.HomeAlarm
 import dev.plume.setup.HomeEntry
@@ -97,7 +96,7 @@ class HomeOverride : AccessibilityService() {
     fun applyKeyFilter() {
         val filter = unlocked && !fireTv(this) && (!getSharedPreferences("home", MODE_PRIVATE).getBoolean("smooth_volume", false) ||
             (Build.VERSION.SDK_INT >= 30 && previewsEnabled()) || Remap.all(this).isNotEmpty() || Remap.learn != null ||
-            CueOverlay.peeking || AppRowOverlay.isShowing)
+            AppRowOverlay.isShowing)
         setKeyFilter(filter)
     }
 
@@ -129,7 +128,6 @@ class HomeOverride : AccessibilityService() {
     override fun onKeyEvent(e: KeyEvent): Boolean {
         if (!unlocked) return false
         if (packageManager.getApplicationInfo(packageName, 0).flags and ApplicationInfo.FLAG_SUSPENDED != 0) return false
-        if (CueOverlay.key(e)) return true // Up while Cue's pill shows over an app opens it
         if (e.keyCode == KeyEvent.KEYCODE_BACK && e.deviceId >= 0 &&
             e.device?.name?.contains("JIO BLE Remote") == true) {
             if (e.action == KeyEvent.ACTION_UP && !e.isCanceled && e.eventTime - e.downTime < LONG_PRESS_MS) {

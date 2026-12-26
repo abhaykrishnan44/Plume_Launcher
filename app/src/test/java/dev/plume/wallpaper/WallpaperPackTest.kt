@@ -24,8 +24,8 @@ class WallpaperPackTest {
     }
 
     @Test fun bingReplacesOnlyUnsetOrUnavailableAurora() = inDirectory { dir ->
-        assertEquals(Bing.CHOICE, wallpaperAfterAuroraRemoval(null, dir))
-        assertEquals(Bing.CHOICE, wallpaperAfterAuroraRemoval("res:Arctic Aurora", dir))
+        assertEquals("plain:Pure black", wallpaperAfterAuroraRemoval(null, dir))
+        assertEquals("plain:Pure black", wallpaperAfterAuroraRemoval("res:Arctic Aurora", dir))
         assertEquals("plain:Soft white", wallpaperAfterAuroraRemoval("plain:Soft white", dir))
         assertEquals("file:custom.jpg", wallpaperAfterAuroraRemoval("file:custom.jpg", dir))
         File(dir, "05_Arctic_Aurora.webp").writeBytes(image("Aurora"))

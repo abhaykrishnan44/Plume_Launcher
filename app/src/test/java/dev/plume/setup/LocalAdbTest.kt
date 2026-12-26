@@ -1,6 +1,5 @@
 package dev.plume.setup
 
-import dev.plume.cue.cueGrant
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -15,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalAdbTest {
-    private val GRANT = cueGrant("dev.plume")
+    private val GRANT = "pm grant dev.plume android.permission.WRITE_SECURE_SETTINGS"
     @Test fun authorizesThenRunsOnlyTheGivenCommand() {
         val challenge = ByteArray(20) { (it + 1).toByte() }
         val peer = Peer(

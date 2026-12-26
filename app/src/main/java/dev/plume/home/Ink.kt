@@ -53,27 +53,22 @@ internal fun MainActivity.fitInk() {
     val apps = listOfNotNull(layout.appsTitle) + names
     // Measured over the whole row, so the On focus name keeps one colour as it moves from tile to tile.
     appsInk = inkBehind(apps + listOfNotNull(layout.appScroll))
-    val dockTextInk = if (homeApps.items == Items.ROW) Color.WHITE else appsInk
     layout.appsTitle?.let { ink(it, appsInk, fade = true) }
-    for (v in names) ink(v, dockTextInk, fade = true)
-    layout.rowLabel?.let { ink(it, dockTextInk, fade = true) }
+    for (v in names) ink(v, Color.WHITE, fade = true)
+    layout.rowLabel?.let { ink(it, Color.WHITE, fade = true) }
     // Mono tile marks with no explicit tint take the row's ink too, not the theme colour: on a clear-glass
     // tile over a dark wallpaper a light theme's near-black mark would vanish. Child 0 is the mark in every
     // tile layout; banner tiles carry no tag and keep their own picture.
     val appHost = homeApps.host
     if (appHost != null) for (i in 0 until appHost.childCount) {
         val tile = appHost.getChildAt(i) as? ViewGroup
-        // An app line: its name and mono mark follow the row's adaptive ink.
-        if (tile != null && homeApps.iconRows()) { homeApps.paintRow(tile); continue }
         val mark = tile?.getChildAt(0) as? ImageView
         if (mark?.tag == INK_MARK) mark.setColorFilter(appsInk)
     }
-    // Carousel panels keep white text on their art; only their dots follow the wallpaper.
-    val cols = homeCards.host?.takeIf { homeCards.carousel == null }?.let { row -> (0 until row.childCount).map { row.getChildAt(it) as ViewGroup } }.orEmpty()
-    val watch = listOfNotNull(homeCards.title, homeCards.carousel?.dots) + cols.flatMap { col -> (0 until col.childCount).mapNotNull { col.getChildAt(it) as? TextView } }
+    val cols = homeCards.host?.let { row -> (0 until row.childCount).map { row.getChildAt(it) as ViewGroup } }.orEmpty()
+    val watch = listOfNotNull(homeCards.title) + cols.flatMap { col -> (0 until col.childCount).mapNotNull { col.getChildAt(it) as? TextView } }
     watchInk = inkBehind(watch)
-    for (v in watch) if (v is TextView) ink(v, watchInk, fade = true)
-    homeCards.carousel?.dots?.ink = watchInk
+    for (v in watch) ink(v, watchInk, fade = true)
     // The progress bar and the source mark go with the card's text.
     for (col in cols) for (i in 0 until col.childCount) when (val v = col.getChildAt(i)) {
         is ProgressBar -> v.progressDrawable = homeCards.progressBarDrawable(watchInk)

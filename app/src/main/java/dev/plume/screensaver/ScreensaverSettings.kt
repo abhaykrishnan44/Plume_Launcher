@@ -8,34 +8,26 @@ import android.view.View
 import dev.plume.GalleryDream
 import dev.plume.GalleryPreview
 import dev.plume.MainActivity
-import dev.plume.wallpaper.Tile
-import dev.plume.wallpaper.wallGrid
 import dev.plume.MainActivity.Companion.CHOSEN
 import dev.plume.MainActivity.Companion.WRITE_SECURE
-import dev.plume.PAINTINGS_MB
-import dev.plume.PAINTINGS_URL
-import dev.plume.PAINTING_FILES
 import dev.plume.R
-import dev.plume.ui.label
-import dev.plume.ui.openStream
-import dev.plume.paintingsDir
-import dev.plume.paintingsReady
 import dev.plume.settings.page
 import dev.plume.settings.renderSettings
 import dev.plume.settings.showPage
 import dev.plume.setup.fireTv
+import dev.plume.ui.label
+import dev.plume.wallpaper.Tile
 import dev.plume.wallpaper.VideoScene
 import dev.plume.wallpaper.downloadVideoScene
-import dev.plume.wallpaper.pickFolder
 import dev.plume.wallpaper.returnTo
+import dev.plume.wallpaper.wallGrid
 import dev.plume.wallpaper.wallpaperDir
-import dev.plume.wallpaper.wallpaperName
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 // ---------- screensaver ----------
-// Gallery on: remember whatever screensaver was set (Aerial Views here) and switch to ours.
-// Gallery off: put that one back. Needs the adb-granted WRITE_SECURE_SETTINGS, like the Home service.
+// Aerial Views on: remember whatever screensaver was set and switch to ours.
+// Off: put that one back. Needs the adb-granted WRITE_SECURE_SETTINGS, like the Home service.
 
 internal fun MainActivity.gallery() = ComponentName(this, GalleryDream::class.java).flattenToString()
 
@@ -52,32 +44,17 @@ internal fun MainActivity.screensaverName(component: String = currentScreensaver
     }
 }
 
-/** The folder the Gallery screensaver shows instead of paintings, or null for paintings. */
-internal fun MainActivity.photoScreensaver() = prefs.getString("ss_folder", null)?.takeIf { it != AERIAL_SCREENSAVER }
-
-internal fun MainActivity.aerialScreensaverOn() = galleryOn() && prefs.getString("ss_folder", null) == AERIAL_SCREENSAVER
+internal fun MainActivity.aerialScreensaverOn() = galleryOn()
 
 internal fun MainActivity.pickScreensaver(focus: Int = 0) {
-    val paintings = galleryOn() && photoScreensaver() == null && !aerialScreensaverOn()
-    val photos = galleryOn() && photoScreensaver() != null
     val other = if (galleryOn()) prefs.getString("prev_screensaver", "").orEmpty() else currentScreensaver()
     showPage(getString(R.string.screensaver), listOf(
-        page(getString(R.string.gallery_paintings), if (paintings) CHOSEN else if (downloading) getString(R.string.downloading) else PAINTINGS_MB) {
-            useGallery(null)
-            pickScreensaver(0)
-        },
         page(getString(R.string.aerial_views), if (aerialScreensaverOn()) CHOSEN else aerialFiles(this).size.let { resources.getQuantityString(R.plurals.n_scenes, it, it) }) {
             pickAerialScenes()
         },
-        page(getString(R.string.your_photos), if (photos) "${wallpaperName(photoScreensaver()!!)} $CHOSEN" else "") {
-            pickFolder({ pickScreensaver(2) }) { choice ->
-                useGallery(choice)
-                pickScreensaver(2)
-            }
-        },
         page(screensaverName(other), if (galleryOn()) "" else CHOSEN) {
             if (galleryOn()) stopGallery()
-            pickScreensaver(3)
+            pickScreensaver(1)
         },
     ), focus) { renderSettings(R.string.screensaver) }
 }
@@ -93,7 +70,7 @@ internal fun MainActivity.pickAerialScenes(focus: Int = 0) {
     val rows = listOf(
         page(getString(R.string.use_aerial_views), if (aerialScreensaverOn()) CHOSEN else resources.getQuantityString(R.plurals.aerial_on_disk, onDisk.size, onDisk.size, mb)) {
             if (onDisk.isEmpty()) toast(getString(R.string.aerial_download_first), long = true)
-            else useGallery(AERIAL_SCREENSAVER)
+            else useGallery()
             pickAerialScenes(0)
         },
     ) + aerialScenes(this).groupBy { it.category }.entries.sortedByDescending { it.value.size }.mapIndexed { i, (kind, list) ->
@@ -102,7 +79,7 @@ internal fun MainActivity.pickAerialScenes(focus: Int = 0) {
             pickAerialKind(kind, list.sortedBy { it.name }) { pickAerialScenes(i + 1) }
         }
     }
-    showPage(getString(R.string.aerial_views), rows, focus) { pickScreensaver(1) }
+    showPage(getString(R.string.aerial_views), rows, focus) { pickScreensaver(0) }
 }
 
 /** One kind of Apple scene for the screensaver: OK downloads a scene, or offers to remove one that is on the TV. */
@@ -133,7 +110,7 @@ internal fun MainActivity.removeAerialScene(scene: VideoScene, file: File, back:
     showPage(scene.name, listOf(page(getString(R.string.delete)) {
         val choice = "video:${file.name}"
         // The wallpaper still uses it: keep it, or Home would lose its picture.
-        if (choice == prefs.getString("wp_light", null) || choice == prefs.getString("wp_dark", null)) {
+        if (choice == prefs.getString("wp_dark", null)) {
             toast(getString(R.string.aerial_in_use), long = true)
         } else {
             file.delete()
@@ -158,14 +135,10 @@ internal fun MainActivity.downloadAerialScene(scene: VideoScene, file: File, bac
     }
 }
 
-/** Gallery on, with paintings ([folder] null, downloaded first if needed) or a folder of photos. */
-internal fun MainActivity.useGallery(folder: String?) {
-    prefs.edit().putString("ss_folder", folder).apply()
-    if (folder == null && !paintingsReady(this)) return downloadPaintings { useGallery(null) }
-    if (folder != null) paintingsDir(this).deleteRecursively() // not needed for photos: give the space back
+internal fun MainActivity.useGallery() {
+    prefs.edit().putString("ss_folder", AERIAL_SCREENSAVER).apply()
     if (galleryOn()) return
     if (checkSelfPermission(WRITE_SECURE) != PackageManager.PERMISSION_GRANTED) {
-        // Without the adb permission Plume can't switch it itself; Android's own list has getString(R.string.gallery).
         toast(getString(R.string.choose_gallery_hint), long = true, system = true)
         return openScreensaverSettings()
     }
@@ -174,11 +147,10 @@ internal fun MainActivity.useGallery(folder: String?) {
     Settings.Secure.putInt(contentResolver, "screensaver_enabled", 1)
 }
 
-/** Back to whatever screensaver was set before Gallery. */
+/** Back to whatever screensaver was set before Plume's Aerial Views. */
 internal fun MainActivity.stopGallery() {
     if (checkSelfPermission(WRITE_SECURE) != PackageManager.PERMISSION_GRANTED) return openScreensaverSettings()
     Settings.Secure.putString(contentResolver, "screensaver_components", prefs.getString("prev_screensaver", "") ?: "")
-    paintingsDir(this).deleteRecursively() // another screensaver is in charge: give the space back
 }
 
 internal fun MainActivity.readDreamSetting(key: String): String? = if (key == Settings.System.SCREEN_OFF_TIMEOUT)
@@ -237,43 +209,6 @@ internal fun MainActivity.openScreensaverSettings() {
         }
     }
     openSettings(Settings.ACTION_SETTINGS)
-}
-
-/**
- * Fetches the Gallery paintings into a temporary folder and only swaps it in once every file arrived,
- * so a dropped connection never leaves a half-filled Gallery behind.
- */
-internal fun MainActivity.downloadPaintings(then: () -> Unit) =
-    download(PAINTINGS_URL, PAINTING_FILES, paintingsDir(this), getString(R.string.downloading_paintings, PAINTINGS_MB), R.string.paintings_failed) { ok ->
-        if (ok) then()
-        if (settingsScrim.visibility == View.VISIBLE) renderSettings(R.string.screensaver)
-    }
-
-/** Fetches [files] from [url] into [dir], all or nothing; [done] runs on the UI thread with whether they all arrived. */
-internal fun MainActivity.download(url: String, files: List<String>, dir: File, start: String, failed: Int, done: (Boolean) -> Unit) {
-    if (downloading) return
-    downloading = true
-    toast(start)
-    Thread {
-        val part = File(dir.path + ".part").apply { deleteRecursively(); mkdirs() }
-        val ok = try {
-            for (f in files) openStream(url + f).use { input ->
-                File(part, f).outputStream().use { input.copyTo(it) }
-            }
-            dir.deleteRecursively()
-            part.renameTo(dir)
-        } catch (e: Exception) {
-            android.util.Log.w("Plume", "download from $url failed ($e)")
-            part.deleteRecursively()
-            false
-        }
-        ui.post {
-            if (isDestroyed) return@post
-            downloading = false
-            if (!ok) toast(getString(failed), long = true)
-            done(ok)
-        }
-    }.start()
 }
 
 internal fun MainActivity.testScreensaver() {

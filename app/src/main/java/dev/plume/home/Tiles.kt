@@ -34,10 +34,8 @@ import dev.plume.MainActivity.Companion.HDMI
 import dev.plume.MainActivity.Companion.INK_MARK
 import dev.plume.MainActivity.Companion.ROW_TILES
 import dev.plume.R
-import dev.plume.ui.FROSTED
 import dev.plume.ui.dp
 import dev.plume.ui.fittingLabel
-import dev.plume.wallpaper.glassActive
 
 /** The icon styles, in the order the setting steps through them. */
 internal val ICON_STYLE_KEYS = listOf("mono", "colour", "banner", "bannermono")
@@ -89,7 +87,7 @@ internal fun MainActivity.bannerTile(a: App, art: Drawable? = null): View? {
         }
         col.addOnLayoutChangeListener(onLayout)
     }
-    style(col, dp(look.shape.tileRadius), card = false, lift = partLift(look.focus.lift, BANNER_LIFT), rise = !homeApps.iconColumn()) { focused ->
+    style(col, dp(look.shape.tileRadius), card = false, lift = partLift(look.focus.lift, BANNER_LIFT), rise = true) { focused ->
         if (!grey) dim.animate().alpha(if (focused) 0f else look.bannerDim).setDuration(look.focus.duration).start()
         if (!grey) return@style
         pic.colorFilter = if (focused) null else GREYSCALE
@@ -163,46 +161,6 @@ internal fun MainActivity.appTile(a: App, labeled: Boolean = true, window: Boole
     }
     t.contentDescription = a.label
     return t
-}
-
-/**
- * An app as one line of an icon-size column: its square tile ([size] dp), and its name beside it when [named]. The
- * line takes focus and lifts/rises with the theme's focus tokens; the tile brightens to the lit card/glass fill
- * instead of drawing a plate, and with no name the tile still sits at the line's start, so icons line up with and
- * without names. The tile is [appTile]'s, so every icon style, picture and fallback stays as the row has them.
- */
-internal fun MainActivity.iconRow(a: App, size: Int, named: Boolean): View {
-    val tile = appTile(a, labeled = false).apply { isFocusable = false }
-    // A wordmark is cropped to fill a wide row tile; a square tile fits it whole inside its inset instead.
-    val mark = (tile as? ViewGroup)?.getChildAt(0) as? ImageView
-    mark?.takeIf { it.scaleType == ImageView.ScaleType.CENTER_CROP }?.scaleType = ImageView.ScaleType.FIT_CENTER
-    val radius = dp(look.shape.tileRadius)
-    val rest = tile.background
-    val lit = Baked(baked, cardBakeKey(look, lookRev, radius, lit = true),
-        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(look.cardLitTop, look.cardLitBottom)).apply {
-            setDither(true)
-            cornerRadius = radius.toFloat()
-        })
-    val name = if (named) fittingLabel(a.label, look.type.tileLabelSize.toFloat(), look).apply { gravity = Gravity.CENTER_VERTICAL } else null
-    val line = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setPaddingRelative(dp(8), 0, dp(if (named) 12 else 8), 0)
-        addView(tile, LinearLayout.LayoutParams(dp(size), dp(size)))
-        name?.let { addView(it, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(16) }) }
-        tag = a.pkg
-        contentDescription = a.label
-        setOnClickListener { tile.performClick() }
-    }
-    style(line, radius, card = false, sheen = false, shadow = false) { focused ->
-        tile.background = if (focused) lit else rest
-        if (dark) mark?.animate()?.alpha(if (focused) 1f else 0.8f)?.setDuration(look.focus.duration)?.start()
-        if (glassActive()) glass.kick(260) // the line's lift moves its frosted tile
-        homeApps.paintRow(line)
-        name?.setActive(focused && !homeApps.editing) // a name too wide for its line scrolls while selected, not while moving
-    }
-    line.background = null
-    line.clipToOutline = false // no outline or clip around the line; the tile clips itself
-    return line
 }
 
 /** White card: logo on top, name underneath. With no label the mark sits alone, centred, at one size. */
@@ -373,18 +331,8 @@ internal fun MainActivity.repaintFocus() {
  * top sheen; dark mode brightens the glass gradient instead (a white sheen would haze it grey).
  * Only transform/alpha/colour change, so it stays on the GPU and costs no re-layout.
  */
-internal fun MainActivity.style(v: View, radius: Int, card: Boolean, lift: Float = look.focus.lift, frost: Boolean = true, rise: Boolean = true, top: Int = BLEED_TOP, sheen: Boolean = true, shadow: Boolean = true, onFocus: ((Boolean) -> Unit)? = null) {
-    fun gradient(top: Int, bottom: Int) = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply {
-        cornerRadius = radius.toFloat()
-        setDither(true)
-    }
-    val sheenLayer = Baked(baked, sheenKey(look, lookRev, radius), gradient(look.sheenTop, look.sheenBottom)).apply { alpha = 0 }
-    val rest = if (card) Baked(baked, cardBakeKey(look, lookRev, radius, lit = false), gradient(look.cardRestTop, look.cardRestBottom)) else null
-    val lit = if (card) Baked(baked, cardBakeKey(look, lookRev, radius, lit = true), gradient(look.cardLitTop, look.cardLitBottom)) else null
-    val frosted = frost && card && glassActive()
-    if (frosted) glass.add(v, radius.toFloat(), sheen)
-    v.background = if (dark && card) rimCard(radius, false, frosted = frosted) else rest ?: GradientDrawable().apply { cornerRadius = radius.toFloat() }
-    if (!dark && sheen) v.foreground = sheenLayer
+internal fun MainActivity.style(v: View, radius: Int, card: Boolean, lift: Float = look.focus.lift, @Suppress("UNUSED_PARAMETER") frost: Boolean = true, rise: Boolean = true, top: Int = BLEED_TOP, @Suppress("UNUSED_PARAMETER") sheen: Boolean = true, shadow: Boolean = true, onFocus: ((Boolean) -> Unit)? = null) {
+    v.background = if (card) rimCard(radius, false) else GradientDrawable().apply { cornerRadius = radius.toFloat() }
     v.clipToOutline = true
     v.elevation = if (card) dp(2).toFloat() else 0f
     v.isFocusable = true
@@ -428,37 +376,26 @@ internal fun MainActivity.style(v: View, radius: Int, card: Boolean, lift: Float
     }
     v.setOnFocusChangeListener { _, _ ->
         val focused = showsFocus(v)
-        sheenLayer.alpha = if (focused) 255 else 0
-        if (card && dark) v.background = rimCard(radius, focused, frosted = frosted)
-        else if (card) v.background = if (focused) lit else rest
-        if (frosted) glass.kick(260) // the lift moves the tile: its blur follows
+        if (card) v.background = rimCard(radius, focused)
         applyFocus(focused)
         onFocus?.invoke(focused)
     }
 }
 
 /**
- * A dark-mode card on true black: near-black glass with a hairline rim, brighter along the top edge as if
- * lit from above. [lit] is the focused look: brighter glass and rim. [solid]: no see-through, for menus and
- * dialogs, which sit over other things and have to stay readable (light mode's are solid too).
+ * A dark card on true black with a hairline rim, brighter along the top edge as if lit from above.
+ * [lit] is the focused look; [solid] makes it fully opaque for menus and dialogs.
  */
-internal fun MainActivity.rimCard(radius: Int, lit: Boolean, solid: Boolean = false, frosted: Boolean = false): Drawable {
-    val style = if (frosted) look.glass.active ?: FROSTED else null
+internal fun MainActivity.rimCard(radius: Int, lit: Boolean, solid: Boolean = false): Drawable {
     val top = if (lit) look.cardLitTop else look.cardRestTop
     val bottom = if (lit) look.cardLitBottom else look.cardRestBottom
-    val stops = when {
-        solid -> (top or 0xFF000000.toInt()) to (bottom or 0xFF000000.toInt())
-        style != null -> look.glass.tile(lit) to look.glass.tile(lit)
-        else -> top to bottom
-    }
+    val stops = if (solid) (top or 0xFF000000.toInt()) to (bottom or 0xFF000000.toInt()) else top to bottom
     val body = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(stops.first, stops.second)).apply {
         cornerRadius = radius.toFloat()
-        if (style == null) setStroke(1, if (lit) look.rimSideLit else look.rimSide) // 1px, not 1dp: a hairline stays crisp
+        setStroke(1, if (lit) look.rimSideLit else look.rimSide) // 1px, not 1dp: a hairline stays crisp
         setDither(true) // near black the gradient has ~8 steps; dithered, they don't show as bands
     }
-    // Glass has no outline (its sheen and shadow give its shape, see GlassLayer); a solid card keeps its rim.
-    if (style != null) return Baked(baked, rimBakeKey(look, lookRev, radius, lit, solid, frosted = true), body)
-    return Baked(baked, rimBakeKey(look, lookRev, radius, lit, solid, frosted = false), LayerDrawable(arrayOf(body, ColorDrawable(if (lit) look.rimTopLit else look.rimTop))).apply {
+    return Baked(baked, rimBakeKey(look, lookRev, radius, lit, solid), LayerDrawable(arrayOf(body, ColorDrawable(if (lit) look.rimTopLit else look.rimTop))).apply {
         setLayerGravity(1, Gravity.TOP or Gravity.FILL_HORIZONTAL)
         setLayerHeight(1, 1)
         setLayerInsetLeft(1, radius)

@@ -11,10 +11,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.plume.theme.Prop
 import dev.plume.MainActivity
 import dev.plume.R
-import dev.plume.cue.CueWeather
 import dev.plume.home.ClockFormat
 import dev.plume.home.IconPacks
 import dev.plume.home.ShowRows
@@ -25,10 +23,8 @@ import dev.plume.home.channelKey
 import dev.plume.home.channelOn
 import dev.plume.home.clockPattern
 import dev.plume.home.fitInk
-import dev.plume.home.manualCity
 import dev.plume.ui.label
 import dev.plume.ui.dp
-import java.net.URLEncoder
 import java.util.Calendar
 import dev.plume.settings.page
 import dev.plume.settings.renderSettings
@@ -136,71 +132,6 @@ internal fun MainActivity.pickIconPack() {
     }
 }
 
-// An IP's location is wherever the provider routes it, sometimes a whole region off (Rome showing as
-// Sicily), so you can pick the city instead. Open-Meteo's geocoding, also free and keyless.
-
-internal class City(val name: String, val where: String, val lat: Float, val lon: Float)
-
-/** Automatic first, then the search box; a search lists what it found under them. */
-internal fun MainActivity.pickCity(query: String = "", found: List<City>? = null, status: String = "") {
-    val field = textField(query, getString(R.string.city_hint), InputType.TYPE_TEXT_FLAG_CAP_WORDS, EditorInfo.IME_ACTION_SEARCH) { searchCity(it) }
-    val top = (field.parent as LinearLayout).apply {
-        if (status.isNotEmpty()) addView(label(status, 12f, look).apply { alpha = 0.6f; setPadding(dp(14), dp(8), 0, 0) })
-    }
-    val rows = listOf(page(getString(R.string.automatic_ip), if (manualCity(prefs)) "" else CHOSEN) {
-        prefs.edit().remove("geo_manual").remove("geo_time").remove("wx_time").apply()
-        refreshWeather()
-        renderSettings(R.string.weather_location)
-    }) + found.orEmpty().map { c ->
-        page(c.name, c.where) {
-            prefs.edit().putBoolean("geo_manual", true).putString("geo_city", c.name)
-                .putFloat("geo_lat", c.lat).putFloat("geo_lon", c.lon).remove("wx_time").apply()
-            CueWeather.start(this)
-            isl.show()
-            refreshWeather()
-            renderSettings(R.string.weather_location)
-        }
-    }
-    showPage(getString(R.string.weather_location), rows, if (found.isNullOrEmpty()) 0 else 1, top = top) { renderSettings(R.string.weather_location) }
-    // showPage pins Up on the first row to itself; here Up goes to the search box.
-    settingsList.getChildAt(1).nextFocusUpId = field.id
-    if (found.isNullOrEmpty()) {
-        pendingSettingsFocus = null
-        field.requestFocus()
-    }
-    // Results in: put the keyboard away, it would cover them.
-    else getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0)
-}
-
-internal fun MainActivity.searchCity(query: String) {
-    if (query.isEmpty()) return
-    pickCity(query, status = getString(R.string.searching))
-    io.execute {
-        val found = try {
-            val r = getJson("https://geocoding-api.open-meteo.com/v1/search?count=8&format=json" +
-                "&language=${java.util.Locale.getDefault().language}&name=${URLEncoder.encode(query, "UTF-8")}")
-            val list = r.optJSONArray("results")
-            (0 until (list?.length() ?: 0)).map { i ->
-                val c = list!!.getJSONObject(i)
-                City(c.getString("name"), listOf(c.optString("admin1"), c.optString("country")).filter { it.isNotEmpty() }.joinToString(", "),
-                    c.getDouble("latitude").toFloat(), c.getDouble("longitude").toFloat())
-            }
-        } catch (e: Exception) {
-            null
-        }
-        ui.post {
-            if (isDestroyed) return@post
-            // Only if the page is still open: Back may have left it while the search ran.
-            if (settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text.toString() != getString(R.string.weather_location)) return@post
-            when {
-                found == null -> pickCity(query, status = getString(R.string.search_failed))
-                found.isEmpty() -> pickCity(query, status = getString(R.string.no_places, query))
-                else -> pickCity(query, found)
-            }
-        }
-    }
-}
-
 // ---------- continue watching (Android TV Watch Next) ----------
 
 internal fun MainActivity.pickWatchSources() {
@@ -257,7 +188,7 @@ internal fun MainActivity.pickCardsRows(focusAt: Int = CARDS_ROWS.keys.indexOf(h
     val help = mapOf(ShowRows.MIXED to R.string.help_cards_mixed, ShowRows.BY_TITLE to R.string.help_cards_title, ShowRows.PER_CHANNEL to R.string.help_cards_each)
     val rows = CARDS_ROWS.map { (mode, name) ->
         page(getString(name), if (mode == current) CHOSEN else "") {
-            setValue(Prop.CARDS_ROWS, mode)
+            prefs.edit().putString("cards_rows", mode).apply()
             homeCards.watchKey = null
             homeCards.refreshWatchNext()
             pickCardsRows()

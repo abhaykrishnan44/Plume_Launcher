@@ -15,7 +15,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import dev.plume.home.AppPictures
-import dev.plume.settings.hashPin
 import dev.plume.wallpaper.UploadServer
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -192,11 +191,6 @@ class AppPicturesCheck(private val runner: Instrumentation) {
             check(listOf(false, true).none { AppPictures.file(targetContext, pkg, it).exists() }) { "Reset left custom pictures" }
             runOnMainSync { app.onBackPressed() }
             check(app.currentFocus?.tag == pkg) { "Closing the page lost the app selection" }
-            prefs.edit().putString("lock_pin", hashPin("1234")).commit()
-            runOnMainSync { app.appPictures(pkg, name); list.getChildAt(0).performClick() }
-            check(app.findViewById<TextView>(R.id.settingsTitle).text.toString() == targetContext.getString(R.string.enter_pin))
-            check(app.upload == null) { "Locked layout started an upload" }
-            prefs.edit().remove("lock_pin").commit()
             runOnMainSync { app.appPictures(pkg, name); list.getChildAt(0).performClick() }
             check(app.upload != null)
             runOnMainSync { app.finish() }

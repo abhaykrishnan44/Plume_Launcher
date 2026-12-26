@@ -1,9 +1,5 @@
 package dev.plume.home
 
-import dev.plume.theme.AUTO_COLUMNS
-import dev.plume.theme.Component
-import dev.plume.theme.Prop
-import dev.plume.theme.ThemeFile
 import dev.plume.MainActivity.Companion.ROW_SIZES
 import dev.plume.MainActivity.Companion.ROW_TILES
 import dev.plume.MainActivity.Companion.DECELERATE
@@ -55,55 +51,6 @@ import java.lang.ref.WeakReference
 import dev.plume.settings.renderSettings
 
 /**
- * Where a key moves the tile at [at] in [count] tiles laid out as [items], with [perRow] across, or -1 when the key
- * does not move inside the apps (an edge, or an axis this layout does not use). A row wraps on Right and stays on
- * Left; a column steps Up/Down and stops at both ends; a grid steps one cell sideways, keeps its column vertically,
- * and clamps at every edge. An index of -1 means "leave the group", which is how Up/Down reach the row above/below.
- */
-internal fun appStep(at: Int, key: Int, count: Int, items: Items, perRow: Int = 1): Int {
-    if (at !in 0 until count) return -1
-    val n = perRow.coerceAtLeast(1)
-    return when (key) {
-        KeyEvent.KEYCODE_DPAD_LEFT -> when {
-            items == Items.ROW -> if (at == 0) count - 1 else at - 1
-            items == Items.GRID && at % n > 0 -> at - 1
-            else -> -1
-        }
-        KeyEvent.KEYCODE_DPAD_RIGHT -> when {
-            items == Items.ROW -> if (at == count - 1) 0 else at + 1
-            items == Items.GRID && at % n < n - 1 && at < count - 1 -> at + 1
-            else -> -1
-        }
-        KeyEvent.KEYCODE_DPAD_UP -> when {
-            items == Items.COLUMN -> if (at == 0) -1 else at - 1
-            items == Items.GRID && at >= n -> at - n
-            else -> -1
-        }
-        KeyEvent.KEYCODE_DPAD_DOWN -> when {
-            items == Items.COLUMN -> if (at == count - 1) -1 else at + 1
-            items == Items.GRID && at + n < count -> at + n
-            else -> -1
-        }
-        else -> -1
-    }
-}
-
-/** An app line's room above and below its tile, in dp. */
-internal const val ICON_ROW_PAD = 4
-
-/**
- * The gap between an icon-size column's lines (and banners), in dp: five 64 dp lines, or three sidebar-wide banners,
- * fill a 960x540 Rail column whole.
- */
-internal const val ICON_ROW_GAP = 6
-
-/** The standard home row's width in dp at 960 dp: the box the reference tile sizes come from. */
-internal const val REF_ROW_DP = 864
-
-/** Tiles across a Largest-size row (ROW_SIZES "largest"): the widest a tile may get in a vertical presentation. */
-internal const val LARGEST_TILES = 4
-
-/**
  * Item [index]'s width when [across] items with [gap] between fill [box]: the share, plus one of the leftover pixels for
  * the first items of each run of [across]. Any [across] items in a row and their gaps then fill the box exactly, so the
  * next item starts past its edge, and the last of a run never takes a leftover pixel.
@@ -121,20 +68,9 @@ internal fun shareWidth(box: Int, across: Int, gap: Int, index: Int): Int {
 internal fun rowNeedsRebuild(built: Int, base: Int) = built != base
 
 /**
- * A column or grid tile's width: tile [index]'s share of the box ([columns] across, [gap] between), never wider than
- * [max]. The container decides the cell, the item decides its own cap: a wide box leaves the spare space after its
- * tiles, and a capped tile never takes a leftover pixel.
- */
-internal fun itemWidth(box: Int, columns: Int, gap: Int, max: Int, index: Int): Int {
-    val n = columns.coerceAtLeast(1)
-    val cell = (box - gap * (n - 1)) / n
-    return (if (cell >= max) max else minOf(shareWidth(box, n, gap, index), max)).coerceAtLeast(1)
-}
-
-/**
  * Swaps the children at [i] and [j] together with their LayoutParams. A remove-and-insert would rotate the
- * tiles between them: their child indices (the saved order) would move while their params (the visual place,
- * in a grid) stayed, so the two orders would disagree after a non-adjacent move. Swapping both keeps the
+ * tiles between them: their child indices (the saved order) would move while their params (the visual place)
+ * stayed, so the two orders would disagree after a non-adjacent move. Swapping both keeps the
  * first tile's margin-less params on whichever tile lands first.
  */
 internal fun swapChildren(row: ViewGroup, i: Int, j: Int) {
@@ -153,13 +89,6 @@ internal fun swapChildren(row: ViewGroup, i: Int, j: Int) {
 }
 
 class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private val scroll: View?) {
-    private val appsNode = a.component(Component.APPS)
-    internal val items = appsNode?.items ?: Items.ROW
-    private val autoColumns = appsNode?.columns == AUTO_COLUMNS
-    internal var columns = if (autoColumns) 1 else appsNode?.columns ?: 1 // auto: renderApps sets the real count
-        private set
-    /** A column with an icon size: each app is one line as wide as the box, a square tile and its name (dp). */
-    private val iconSize = appsNode?.iconSize
     internal var lastApp: View? = null
     internal var editing = false
     internal var grabbed: View? = null
@@ -173,34 +102,13 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
             if (!editing && right - left != oldRight - oldLeft && view.width > view.paddingLeft + view.paddingRight) {
                 // Row tiles bake the row scale (from the base width) into their insides: a new base needs a rebuild.
                 // Not when the scroller wraps its tiles: its width would follow theirs and the two would chase each other.
-                if (items == Items.ROW) {
-                    // A run fills its box exactly, so a new box can change any tile, even when the first keeps its width
-                    // (883 to 884 px, 8 across, 12 px gap: the last tile goes 99 to 100), so every tile is checked. A new
-                    // base width rebuilds; leftover pixels alone resize in place, keeping focus and the scroll as they are.
-                    val wraps = view.layoutParams.width == ViewGroup.LayoutParams.WRAP_CONTENT
-                    if (wraps || host.childCount == 0) return@addOnLayoutChangeListener
-                    if (rowNeedsRebuild(rowBase, rowTileWidth())) renderApps()
-                    else for (i in 0 until host.childCount) {
-                        val tile = host.getChildAt(i)
-                        val w = rowWidth(i)
-                        if (tile.layoutParams.width != w) tile.layoutParams = tile.layoutParams.apply { width = w }
-                    }
-                    return@addOnLayoutChangeListener
-                }
-                // Auto columns follow the box width: a new count means a rebuild.
-                if (autoColumns && fitColumns() != columns) {
-                    renderApps()
-                    return@addOnLayoutChangeListener
-                }
-                val bannerH = if (isBannerStyle(iconStyle())) itemWidth(columns - 1) * 9 / 16 else 0
-                for (index in 0 until host.childCount) {
-                    val tile = host.getChildAt(index)
-                    val params = tile.layoutParams
-                    val width = itemWidth(index % columns)
-                    if (params.width == width && (bannerH == 0 || params.height == bannerH)) continue
-                    params.width = width
-                    if (bannerH > 0) params.height = bannerH
-                    tile.layoutParams = params
+                val wraps = view.layoutParams.width == ViewGroup.LayoutParams.WRAP_CONTENT
+                if (wraps || host.childCount == 0) return@addOnLayoutChangeListener
+                if (rowNeedsRebuild(rowBase, rowTileWidth())) renderApps()
+                else for (i in 0 until host.childCount) {
+                    val tile = host.getChildAt(i)
+                    val w = rowWidth(i)
+                    if (tile.layoutParams.width != w) tile.layoutParams = tile.layoutParams.apply { width = w }
                 }
             }
         }
@@ -218,16 +126,23 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
     internal fun entry(): View? =
         lastApp?.takeIf { it.isAttachedToWindow && it.parent === host } ?: first()
 
-    /** Rule 1 inside the row: Left and Right step it; both ends of a row wrap around. */
+    /** Rule 1 inside the row: Left and Right step it; both ends wrap around. */
     internal fun step(v: View, key: Int): View? {
         val appRow = host ?: return null
-        val at = appStep(appRow.indexOfChild(v), key, appRow.childCount, items, columns)
-        return if (at < 0) null else appRow.getChildAt(at)
+        val at = appRow.indexOfChild(v)
+        val count = appRow.childCount
+        if (at !in 0 until count) return null
+        val to = when (key) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (at == 0) count - 1 else at - 1
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (at == count - 1) 0 else at + 1
+            else -> return null
+        }
+        return appRow.getChildAt(to)
     }
 
     /** §4.5's apps row: its scroller's content (less the focus-lift bleed) is the box, and its own edges stay on Down. */
     internal fun stop() = Stop<View>(
-        id = a.component(Component.APPS)?.name ?: APPS_ID,
+        id = APPS_ID,
         box = { contentBox(a.layout.appScroll)?.takeIf { appTileCount() > 0 } },
         entry = { _, _ -> entry() },
         owns = { v -> v.parent === host },
@@ -262,14 +177,13 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
      * Every app, logo only, on the same 8-column grid as the Continue Watching cards (one card = two
      * tiles), so 8 show at once and the row scrolls for the rest. All apps and Settings are in the top bar.
      */
-    internal fun rowAlign() = with(a) { value(Prop.ROW_ALIGN).takeIf { it in ROW_ALIGN } ?: "left" }
+    internal fun rowAlign() = with(a) { prefs.getString("row_align", null)?.takeIf { it in ROW_ALIGN } ?: "left" }
 
     /**
      * A row shorter than the screen sits left, centred or right. A longer row always starts at the left:
      * centred, the scroller would push its first tiles out of reach.
      */
     internal fun alignRow() {
-        if (items != Items.ROW) return
         with(a) {
             val content = host?.parent as? View ?: return
             (content.layoutParams as FrameLayout.LayoutParams).gravity =
@@ -287,19 +201,13 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
             // the top bar sits inside content, so a hasFocus guard there would always block the first tile.
             val firstFill = appRow.childCount == 0
             val takeFocus = currentFocus == null || currentFocus?.parent === appRow || firstFill
-            if (items != Items.ROW) columns = fitColumns()
             val gap = dp(look.space.gridGap)
-            if (items == Items.ROW) rowBase = rowTileWidth()
+            rowBase = rowTileWidth()
             // Heights come from the base width (the last of a run, which takes no leftover pixel): one row, one height.
-            val width = if (items == Items.ROW) rowTileWidth() else itemWidth(columns - 1)
-            val lines = iconRows()
-            val tileH = when {
-                isBannerStyle(iconStyle()) -> width * 9 / 16 // 16:9 like a banner
-                lines -> dp(iconSize!! + 2 * ICON_ROW_PAD)
-                else -> (dp(76) * rowScale()).toInt()
-            }
-            // Keep the fixed dock around appScroll in sync with theme corner radius and row height.
-            if (items == Items.ROW) layout.appScroll?.apply {
+            val width = rowTileWidth()
+            val tileH = if (isBannerStyle(iconStyle())) width * 9 / 16 else (dp(76) * rowScale()).toInt()
+            // Keep the fixed dock around appScroll in sync with corner radius and row height.
+            layout.appScroll?.apply {
                 val side = minOf(dp(10), maxOf(0, gap - dp(2)))
                 if (paddingLeft != side || paddingRight != side) {
                     setPaddingRelative(side, dp(BLEED_TOP), side, dp(12))
@@ -325,35 +233,19 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
             }
             val lastTag = lastApp?.tag as? String // the rebuilt row remembers the same app, even when focus is elsewhere
             appRow.removeAllViews()
-            (appRow as? GridLayout)?.columnCount = columns // after removeAllViews: GridLayout rejects a count below its children's
             val hidden = rowHiddenSet()
-            val nameMode = rowNames()
             val tiles = sortedApps().filter { inRow(it.pkg, hidden, it.extra) }.map {
-                // A banner in an icon-size column fills the line, as its picture carries the name.
-                val label = items != Items.ROW && nameMode != "never" && iconSize == null
-                if (lines) iconRow(it, iconSize!!, named = nameMode != "never") else appTile(it, labeled = label, forceName = label)
+                appTile(it, labeled = false, forceName = false)
             }
             if (tiles.isEmpty()) return showNames()
             tiles.forEachIndexed { i, t ->
                 t.id = View.generateViewId()
-                val params = if (items == Items.ROW) {
-                    LinearLayout.LayoutParams(rowWidth(i), tileH).apply { if (i > 0) marginStart = gap }
-                } else {
-                    GridLayout.LayoutParams(GridLayout.spec(i / columns), GridLayout.spec(i % columns)).apply {
-                        this.width = itemWidth(i % columns)
-                        height = tileH
-                        if (i % columns != 0) marginStart = gap
-                        if (i >= columns) topMargin = itemGap()
-                    }
-                }
+                val params = LinearLayout.LayoutParams(rowWidth(i), tileH).apply { if (i > 0) marginStart = gap }
                 appRow.addView(t, params)
-                val focusName = if (items != Items.ROW && nameMode == "focus") (t as? LinearLayout)?.getChildAt(1) else null
-                focusName?.visibility = View.INVISIBLE
                 val own = t.onFocusChangeListener
                 t.setOnFocusChangeListener { v, _ ->
                     val focused = showsFocus(v)
                     own.onFocusChange(v, focused)
-                    focusName?.visibility = if (focused) View.VISIBLE else View.INVISIBLE
                     if (focused) lastApp = v
                     showRowLabel(v, focused)
                 }
@@ -371,7 +263,7 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
     }
 
     /** Home row names: "focus" (under the focused tile only), "always" (in every tile) or "never". */
-    internal fun rowNames() = with(a) { value(Prop.NAMES) }
+    internal fun rowNames() = with(a) { prefs.getString("names", null) ?: "focus" }
 
     /** "mono", "colour" or "banner". The old on/off "colour_icons" decides until a style has been picked. */
     internal fun iconStyle() = with(a) { iconStyleOf(prefs.getString("icon_style", null), prefs.getBoolean("colour_icons", false)) }
@@ -382,7 +274,7 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
     internal fun deepen(c: Int) = with(a) { Color.rgb((Color.red(c) * 0.6f).toInt(), (Color.green(c) * 0.6f).toInt(), (Color.blue(c) * 0.6f).toInt()) }
 
     /** "standard", "large" or "largest": how big the home row's tiles and banners are. */
-    internal fun rowSize() = with(a) { value(Prop.ROW_SIZE).takeIf { it in ROW_SIZES } ?: "standard" }
+    internal fun rowSize() = with(a) { prefs.getString("row_size", null)?.takeIf { it in ROW_SIZES } ?: "standard" }
 
     internal fun rowTiles() = with(a) { ROW_SIZES.getValue(rowSize()).second }
 
@@ -398,69 +290,13 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
     /** Width of a home row tile: [across] of them fill the row, eight at Standard size. */
     internal fun rowTileWidth(across: Int = rowTiles()) = (gridWidth() - a.dp(a.look.space.gridGap) * (across - 1)) / across
 
-    /** Whether the apps are an icon-size column (vertical lines or the same column in a banner style). */
-    internal fun iconColumn() = iconSize != null
-
-    internal fun bannerStyle() = isBannerStyle(iconStyle())
-
-    /**
-     * Width to rasterize a home banner at: an icon-size column's measured size-capped width, or a row tile's width.
-     * Before an icon-size column has a measured box there is no width yet (null).
-     */
-    internal fun bannerWidth(): Int? {
-        if (iconSize == null) return rowTileWidth().takeIf { it > 0 }
-        val scroll = scroll ?: return null
-        val box = scroll.width - scroll.paddingLeft - scroll.paddingRight
-        return if (box > 0) minOf(box, refTile(rowTiles())) else null
-    }
+    internal fun bannerWidth(): Int? = rowTileWidth().takeIf { it > 0 }
 
     /** Row tile [index]'s width: [rowTileWidth] plus its leftover pixel, so a run of tiles fills the row exactly. */
     private fun rowWidth(index: Int) = shareWidth(gridWidth(), rowTiles(), a.dp(a.look.space.gridGap), index)
 
-    /**
-     * Columns of the grid or column now. Auto: as many as fit the box at the home row's tile size, so the grid's
-     * tiles match the row's. A fixed count from the theme stays as it is.
-     */
-    private fun fitColumns(): Int {
-        if (!autoColumns) return appsNode?.columns ?: 1
-        return fitAcross(gridWidth(), refTile(rowTiles()), a.dp(a.look.space.gridGap), ThemeFile.MAX_COLUMNS)
-    }
-
-    /** A tile of the standard [REF_ROW_DP] row with [across] of them: Standard, Large or Largest size. */
-    private fun refTile(across: Int) = (a.dp(REF_ROW_DP) - a.dp(a.look.space.gridGap) * (across - 1)) / across
-
-    /**
-     * Column [column]'s tile: its share of the box, capped at a Largest-size tile so a wide box does not stretch it.
-     * An icon-size column's lines fill the box; its banners follow Size, capped to the box.
-     */
-    internal fun itemWidth(column: Int) =
-        if (iconSize != null) {
-            if (isBannerStyle(iconStyle())) minOf(gridWidth(), refTile(rowTiles())) else gridWidth()
-        } else itemWidth(gridWidth(), columns, a.dp(a.look.space.gridGap), maxItem(), column)
-
-    /** The gap between a vertical list's rows: an icon-size column's lines and banners sit [ICON_ROW_GAP] apart. */
-    internal fun itemGap() = a.dp(if (iconSize != null) ICON_ROW_GAP else a.look.space.gridGap)
-
-    /** Apps as lines (square tile, name beside): an icon-size column in an icon style. Banner styles keep their 16:9 tiles. */
-    internal fun iconRows() = iconSize != null && !isBannerStyle(iconStyle())
-
-    /** An app line's name and mono mark follow the row's adaptive ink; focus lifts the line and brightens its tile. */
-    internal fun paintRow(line: ViewGroup) {
-        with(a) {
-            ((line.getChildAt(0) as? ViewGroup)?.getChildAt(0) as? ImageView)?.takeIf { it.tag == INK_MARK }?.setColorFilter(appsInk)
-            (line.getChildAt(1) as? TextView)?.let { ink(it, appsInk) }
-        }
-    }
-
-    /** The widest a column or grid tile gets: a Largest-size tile. */
-    internal fun maxItem() = refTile(LARGEST_TILES)
-
     /** How much bigger the row's tiles are than at Standard size: their height and the space around the mark grow with it. */
-    internal fun rowScale() = when {
-        items == Items.ROW -> rowTileWidth().toFloat() / rowTileWidth(ROW_TILES)
-        iconRows() -> iconSize!! / 76f // a square tile: the mark's room scales with its height against the row's 76 dp
-        else -> 1f
-    }
+    internal fun rowScale() = rowTileWidth().toFloat() / rowTileWidth(ROW_TILES)
 
     /**
      * Apple TV style: the app's own banner fills the tile, rounded. Only when the banner is at least as wide as a
@@ -490,8 +326,8 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
                         val t = appRow.getChildAt(i)
                         row.addView(fittingLabel(t.contentDescription.toString(), look.type.tileLabelSize.toFloat(), look).apply {
                             gravity = Gravity.CENTER
-                            alpha = if (items == Items.ROW || dark) 0.9f else 1f
-                            ink(this, if (items == Items.ROW) Color.WHITE else appsInk)
+                            alpha = 0.9f
+                            ink(this, Color.WHITE)
                         }, LinearLayout.LayoutParams(t.layoutParams as LinearLayout.LayoutParams).apply { height = MATCH_PARENT })
                     }
                 }
@@ -547,22 +383,12 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
 
     internal fun appTileCount() = with(a) { host?.childCount ?: 0 }
 
-    /** Leave room under the edit hint for the first icon-column line's focus lift. */
-    private fun editTopPadding() {
-        with(a) {
-            if (!iconColumn()) return
-            val s = layout.appScroll ?: return
-            s.setPadding(s.paddingLeft, dp(if (editing) ICON_ROW_GAP else 0), s.paddingRight, s.paddingBottom)
-        }
-    }
-
     internal fun startEdit(grab: View?, once: Boolean = false) {
         with(a) {
             editing = true
             moveOnce = once
             layout.appsTitle?.text = if (once) getString(R.string.moving_hint) else getString(R.string.editing_hint)
             layout.appsTitle?.visibility = View.VISIBLE
-            editTopPadding()
             (grab ?: host?.getChildAt(0))?.requestFocus()
             setGrabbed(grab)
         }
@@ -582,7 +408,6 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
             editing = false
             moveOnce = false
             layout.appsTitle?.visibility = View.GONE
-            editTopPadding()
             val row = host?.let { h -> (0 until h.childCount).map { h.getChildAt(it).tag as String } } ?: emptyList()
             saveOrder(row + sortedApps().map { it.pkg }.filter { it !in row })
             currentFocus?.takeIf { it.parent === host }?.let { showRowLabel(it, true) } // the name was hidden while editing
@@ -607,11 +432,11 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
             }
             if (e.action != KeyEvent.ACTION_DOWN) return e.keyCode in EDIT_KEYS
             if (e.keyCode in EDIT_KEYS) {
-                val j = if (items == Items.ROW) when (e.keyCode) {
+                val j = when (e.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> i - 1
                     KeyEvent.KEYCODE_DPAD_RIGHT -> i + 1
                     else -> return true
-                } else appStep(i, e.keyCode, appTileCount(), items, columns)
+                }
                 if (j !in 0 until appTileCount()) return true
                 if (grabbed === v) {
                     swapChildren(row, i, j)
@@ -673,8 +498,6 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
             row.alpha = 0.4f
             // A moment late: the app's own window is still fading out over us for the first part.
             row.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(90).setDuration(420).setInterpolator(DECELERATE).start()
-            // The row scales and fades with no layout and no focus change: the frost must redraw as it settles.
-            glass.kick(600)
         }
     }
 }
