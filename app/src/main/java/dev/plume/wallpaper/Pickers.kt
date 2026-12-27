@@ -127,6 +127,14 @@ internal fun MainActivity.pickActiveWallpaper(forDark: Boolean) {
         rows += page(getString(R.string.aerial_auto_choose_videos), countLabel) { pickAerialAutoSelection(forDark, back = again) }
         rows += page(getString(R.string.aerial_auto_cycle_time), cycleLabel) { pickAerialCycleEvery(again) }
         rows += page(getString(R.string.aerial_auto_next_video)) { nextAerialVideo(); again() }
+    } else if (current == PHOTOS_AUTO_CHOICE || current == COLLECTION_AUTO_CHOICE) {
+        val all = allAutoChoices(current)
+        val sel = autoSelection(current)
+        val countLabel = if (sel.isEmpty()) getString(R.string.auto_all_photos, all.size) else getString(R.string.aerial_auto_selected, sel.size)
+        val cycleLabel = getString(PHOTO_CYCLE_MINUTES.getValue(autoCycleMinutes(current)))
+        rows += page(getString(R.string.auto_choose_photos), countLabel) { pickAutoPhotoSelection(current, forDark, back = again) }
+        rows += page(getString(R.string.auto_cycle_time), cycleLabel) { pickAutoCycleEvery(current, again) }
+        rows += page(getString(R.string.auto_next_photo)) { nextAutoWallpaper(current); again() }
     }
     val preview = wallpaperThumb(current, forDark, true)
     val controls = rows.ifEmpty {
@@ -134,9 +142,9 @@ internal fun MainActivity.pickActiveWallpaper(forDark: Boolean) {
     }
     val styles = controls.map { (title) ->
         RowStyle(icon = when (title) {
-            getString(R.string.wall_edit_photos), getString(R.string.aerial_auto_choose_videos) -> R.drawable.ms_photo_library
-            getString(R.string.folder_photo_changes), getString(R.string.aerial_auto_cycle_time) -> R.drawable.ms_schedule
-            getString(R.string.wall_shuffle_now), getString(R.string.aerial_auto_next_video) -> R.drawable.ms_shuffle
+            getString(R.string.wall_edit_photos), getString(R.string.aerial_auto_choose_videos), getString(R.string.auto_choose_photos) -> R.drawable.ms_photo_library
+            getString(R.string.folder_photo_changes), getString(R.string.aerial_auto_cycle_time), getString(R.string.auto_cycle_time) -> R.drawable.ms_schedule
+            getString(R.string.wall_shuffle_now), getString(R.string.aerial_auto_next_video), getString(R.string.auto_next_photo) -> R.drawable.ms_shuffle
             getString(R.string.wp_sources) -> R.drawable.ms_filter_list
             getString(R.string.tmdb_artwork) -> R.drawable.ms_landscape
             else -> R.drawable.ms_play_circle
@@ -150,6 +158,24 @@ internal fun MainActivity.pickActiveWallpaper(forDark: Boolean) {
 
 internal fun MainActivity.pickAutomaticWallpaper(forDark: Boolean, focusOn: String? = null) {
     val tiles = listOf(
+        Tile(getString(R.string.wall_my_photos), PHOTOS_AUTO_CHOICE, cover = R.drawable.wall_cover_photos, captionIcon = R.drawable.ms_photo_library) {
+            if (allAutoChoices(PHOTOS_AUTO_CHOICE).isEmpty()) {
+                toast(getString(R.string.auto_no_photos), long = true)
+                pickMyPhotos(forDark)
+            } else {
+                setWallpaper(forDark, PHOTOS_AUTO_CHOICE)
+                pickActiveWallpaper(forDark)
+            }
+        },
+        Tile(getString(R.string.wall_collection), COLLECTION_AUTO_CHOICE, cover = R.drawable.wall_cover_collection, captionIcon = R.drawable.ms_landscape) {
+            if (allAutoChoices(COLLECTION_AUTO_CHOICE).isEmpty()) {
+                toast(getString(R.string.auto_no_collection), long = true)
+                pickBuiltIn(forDark)
+            } else {
+                setWallpaper(forDark, COLLECTION_AUTO_CHOICE)
+                pickActiveWallpaper(forDark)
+            }
+        },
         Tile(getString(R.string.aerial_views), AERIAL_AUTO_CHOICE, cover = R.drawable.wall_cover_aerial, captionIcon = R.drawable.ms_movie) {
             if (downloadedAerialFiles().isEmpty()) {
                 toast(getString(R.string.aerial_download_first), long = true)
@@ -162,6 +188,53 @@ internal fun MainActivity.pickAutomaticWallpaper(forDark: Boolean, focusOn: Stri
     )
     wallGrid(getString(R.string.wall_automatic), listOf(null to tiles), forDark, currentWallpaper(forDark), focusOn,
         columns = 2, tileHeight = 94) { pickWallpaper(forDark, getString(R.string.wall_automatic)) }
+}
+
+internal fun MainActivity.pickAutoPhotoSelection(autoChoice: String, forDark: Boolean, focusOn: String? = null, back: () -> Unit) {
+    val all = allAutoChoices(autoChoice)
+    if (all.isEmpty()) {
+        toast(getString(if (autoChoice == PHOTOS_AUTO_CHOICE) R.string.auto_no_photos else R.string.auto_no_collection), long = true)
+        return back()
+    }
+    val selKey = if (autoChoice == PHOTOS_AUTO_CHOICE) "wp_photos_selected" else "wp_collection_selected"
+    val curKey = if (autoChoice == PHOTOS_AUTO_CHOICE) "wp_photos_current" else "wp_collection_current"
+    val selected = autoSelection(autoChoice)
+    val tiles = all.map { choice ->
+        val on = selected.isEmpty() || choice in selected
+        Tile(wallpaperName(choice), choice, checked = on) {
+            val base = if (selected.isEmpty()) all.toMutableSet() else selected.toMutableSet()
+            if (choice in base) {
+                if (base.size <= 1) toast(getString(if (autoChoice == PHOTOS_AUTO_CHOICE) R.string.auto_no_photos else R.string.auto_no_collection))
+                else base.remove(choice)
+            } else {
+                base.add(choice)
+            }
+            if (base.size == all.size) prefs.edit().remove(selKey).apply()
+            else prefs.edit().putStringSet(selKey, base).apply()
+            if (currentWallpaper() == autoChoice && prefs.getString(curKey, null)?.let { it !in base } == true) {
+                nextAutoWallpaper(autoChoice)
+            }
+            pickAutoPhotoSelection(autoChoice, forDark, choice, back)
+        }
+    }
+    wallGrid(getString(R.string.auto_choose_photos), listOf(null to tiles), forDark, "", focusOn,
+        columns = 3, tileHeight = 62, crumb = getString(R.string.wall_automatic)) { back() }
+}
+
+internal fun MainActivity.pickAutoCycleEvery(autoChoice: String, back: () -> Unit) {
+    val everyKey = if (autoChoice == PHOTOS_AUTO_CHOICE) "wp_photos_every" else "wp_collection_every"
+    val current = autoCycleMinutes(autoChoice)
+    val rows = PHOTO_CYCLE_MINUTES.map { (minutes, name) ->
+        page(getString(name), if (minutes == current) CHOSEN else "") {
+            prefs.edit().putInt(everyKey, minutes).apply()
+            if (currentWallpaper() == autoChoice) {
+                loadWallpaper()
+                scheduleWallpaperTick()
+            }
+            back()
+        }
+    }
+    showPage(getString(R.string.auto_cycle_time), rows, PHOTO_CYCLE_MINUTES.keys.indexOf(current).coerceAtLeast(0), back = back)
 }
 
 internal fun MainActivity.pickAerialAutoSelection(forDark: Boolean, focusOn: String? = null, back: () -> Unit) {

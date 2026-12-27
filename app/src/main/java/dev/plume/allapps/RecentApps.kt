@@ -160,7 +160,6 @@ internal class RecentApps(private val a: MainActivity, private val frame: AllApp
     private fun clearAll() {
         val pkgs = windows.packages()
         markForgotten(pkgs)
-        RecentPreviews.clear(a)
         forceStopPackages(pkgs)
         open()
     }
@@ -171,7 +170,6 @@ internal class RecentApps(private val a: MainActivity, private val frame: AllApp
         val edit = a.prefs.edit()
         for (pkg in pkgs) {
             edit.putLong("r_$pkg", now)
-            RecentPreviews.remove(a, pkg)
         }
         edit.apply()
     }

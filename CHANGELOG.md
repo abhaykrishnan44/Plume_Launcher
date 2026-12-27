@@ -16,6 +16,22 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 
 ## Unreleased
 
+## 1.10.0
+
+### Highlights
+- **Floating Home overlay restored.** Restored `SYSTEM_ALERT_WINDOW`, stopped stray `KEYCODE_F12` (`scanCode=172`) presses from reaching apps, and prevented overlay Back presses from leaking underneath.
+- **Dock-style Overlay settings.** Added **Plume settings → Overlay** with enable toggle, size slider (`60%–120%`), custom app picker, recent apps divider section, max recents slider, app names mode, and auto-hide timeout.
+- **Overlay hint updated.** Replaced **▲ Home** and Up-to-Home with **Double-tap Home for Home**.
+
+### Improvements
+- **Apps row Size slider.** Replaced the 3-choice **Size** picker with a live `4–10` across slider and renamed **Clock & weather** to **Clock**.
+- **Automatic wallpapers expanded.** Added **My Photos** and **Plume Collection** cycling with photo selection, cycle time, and **Next photo** alongside **Aerial Views**.
+- **Sleep timer control.** Added **Go to sleep in** under **Plume settings → Screensaver** (`Never`, `10`–`120` min).
+- **Performance & RAM.** Trimmed `thumbCache` (`8 MB → 3 MB`) and `baked`/`bannerCache` in `onTrimMemory()`, switched cropped banners and thumbnails to `RGB_565`, cached `getActivityBanner()` lookups and suspended state, and cancelled overlapping settings focus animations.
+
+### Removed
+- **Icon packs & window previews.** Removed icon pack discovery/settings and screenshot-based **App window previews** (`Recent apps` now shows app banners or icons directly).
+
 ## 1.9.0
 
 ### Highlights

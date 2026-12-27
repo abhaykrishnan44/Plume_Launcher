@@ -47,15 +47,20 @@ internal fun isBannerStyle(style: String) = style.startsWith("banner")
 internal fun iconStyleOf(stored: String?, oldColour: Boolean) =
     stored?.takeIf { it in ICON_STYLE_KEYS } ?: if (oldColour) "colour" else "mono"
 
-/** [art] is a banner-shaped icon pack picture; it skips the size check, as packs ship small artwork. */
-internal fun MainActivity.bannerTile(a: App, art: Drawable? = null): View? {
+internal fun MainActivity.bannerTile(a: App): View? {
     if (a.pkg.startsWith(HDMI)) return null
-    val banner = art ?: homeApps.appBanner(a) ?: return null
-    if (art == null && banner.intrinsicWidth in 1 until homeApps.rowTileWidth(ROW_TILES)) return null
+    val banner = homeApps.appBanner(a) ?: return null
+    if (banner.intrinsicWidth in 1 until homeApps.rowTileWidth(ROW_TILES)) return null
     // Drawn once, centre-cropped, at the tile's exact size: a row of banners then costs ~80 KB each, not the
     // banner's own size, and the full-size banner isn't kept. An icon-size column's width isn't known until layout.
     val w = homeApps.bannerWidth()
-    val bmp = w?.let { bannerBitmap(banner, it) }
+    val customArt = AppPictures.read(this, a.pkg, banner = true) != null
+    val cacheKey = if (customArt || w == null) null else "${a.pkg}|$w"
+    val bmp = w?.let {
+        cacheKey?.let { k -> bannerCache.get(k) } ?: bannerBitmap(banner, it)?.also { b ->
+            if (cacheKey != null) bannerCache.put(cacheKey, b)
+        }
+    }
     // Monochrome banner: grey at rest, in colour while selected, as the marks brighten in dark mode.
     val grey = homeApps.iconStyle() == "bannermono"
     val rest = if (dark) 0.8f else 1f
@@ -82,7 +87,11 @@ internal fun MainActivity.bannerTile(a: App, art: Drawable? = null): View? {
                 val width = homeApps.bannerWidth() ?: return
                 if (right - left != width) return
                 v.removeOnLayoutChangeListener(this)
-                bannerBitmap(banner, width)?.let { pic.setImageBitmap(it) }
+                val k = if (customArt) null else "${a.pkg}|$width"
+                val ready = k?.let { bannerCache.get(it) } ?: bannerBitmap(banner, width)?.also { b ->
+                    if (k != null) bannerCache.put(k, b)
+                }
+                ready?.let { pic.setImageBitmap(it) }
             }
         }
         col.addOnLayoutChangeListener(onLayout)
@@ -105,7 +114,7 @@ private fun bannerBitmap(banner: Drawable, w: Int): Bitmap? {
     val scale = maxOf(w.toFloat() / bw, h.toFloat() / bh)
     val dw = (bw * scale).toInt()
     val dh = (bh * scale).toInt()
-    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
     (banner as? BitmapDrawable)?.isFilterBitmap = true
     banner.setBounds((w - dw) / 2, (h - dh) / 2, (w - dw) / 2 + dw, (h - dh) / 2 + dh)
     banner.draw(Canvas(bmp))
@@ -114,23 +123,9 @@ private fun bannerBitmap(banner: Drawable, w: Int): Bitmap? {
 
 /** The home row shows marks only by default (see rowNames); the All apps grid always labels them. */
 internal fun MainActivity.appTile(a: App, labeled: Boolean = true, window: Boolean = false, forceName: Boolean = false): View {
-    val component = if (a.pkg.startsWith(HDMI)) null else a.launch.component?.flattenToString()
     val bannerRow = !labeled && !window && isBannerStyle(homeApps.iconStyle())
     if (bannerRow) {
-        // Order: the person's uploaded banner, then banner-shaped pack art, then the app's own banner. All go
-        // through bannerTile, so Banner and Monochrome banner treat them the same at every row size.
-        val art = component?.takeIf { AppPictures.read(this, a.pkg, banner = true) == null }
-            ?.let { iconPack?.banner(resources, it) }
-        bannerTile(a, art)?.let { it.contentDescription = a.label; return it }
-    }
-    component?.let { iconPack?.icon(resources, it) }?.let { packed ->
-        // A person's uploaded icon keeps precedence over a globally selected pack.
-        if (labeled || bannerRow || AppPictures.read(this, a.pkg, banner = false) == null) {
-            val drawable = homeApps.customIcon(a.pkg) ?: packed
-            if (!homeApps.colourIcons()) drawable.colorFilter = GREYSCALE
-            return tile(a.label.takeIf { labeled }, drawable, false, a.pkg) { launch(a) }
-                .apply { contentDescription = a.label }
-        }
+        bannerTile(a)?.let { it.contentDescription = a.label; return it }
     }
     val logo = LOGOS[a.pkg]
     val custom = (if (!labeled && !a.pkg.startsWith(HDMI) && !isBannerStyle(homeApps.iconStyle())) AppPictures.read(this, a.pkg, banner = false) else null)

@@ -87,7 +87,6 @@ import android.view.SurfaceView
 import dev.plume.allapps.AllApps
 import dev.plume.allapps.RecentApps
 import dev.plume.allapps.RecentWindows
-import dev.plume.home.IconPacks
 import dev.plume.home.ShowRows
 import dev.plume.remote.Remap
 import dev.plume.ui.CrossfadeLabel
@@ -96,9 +95,12 @@ import dev.plume.ui.OptionArt
 import dev.plume.ui.label
 import dev.plume.ui.lookOf
 import dev.plume.wallpaper.AERIAL_AUTO_CHOICE
+import dev.plume.wallpaper.COLLECTION_AUTO_CHOICE
+import dev.plume.wallpaper.PHOTOS_AUTO_CHOICE
+import dev.plume.wallpaper.autoCycleMinutes
+import dev.plume.wallpaper.isAutoWallpaperChoice
 import dev.plume.wallpaper.isVideoWallpaperChoice
-import dev.plume.wallpaper.aerialCycleMinutes
-import dev.plume.wallpaper.nextAerialVideo
+import dev.plume.wallpaper.nextAutoWallpaper
 import dev.plume.wallpaper.PackPhoto
 import dev.plume.wallpaper.PhotoWallpaperSurface
 import dev.plume.wallpaper.UploadServer
@@ -145,7 +147,6 @@ import dev.plume.settings.closeLauncherSettings
 import dev.plume.settings.restoreSettingsFocus
 import dev.plume.settings.showPage
 import dev.plume.settings.page
-import dev.plume.home.updateIconPackSetting
 
 class MainActivity : Activity() {
 
@@ -154,10 +155,16 @@ class MainActivity : Activity() {
     internal val prefs by lazy { getSharedPreferences("home", MODE_PRIVATE) }
     internal val watchData by lazy { Watch(applicationContext, prefs) }
     internal val io = Executors.newSingleThreadExecutor()
-    /** Small wallpaper pictures for the settings grids, by choice and size; 8 MB holds every built-in twice over. */
-    internal val thumbCache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
+    /** Small wallpaper pictures for the settings grids, by choice and size (RGB_565). */
+    internal val thumbCache = object : LruCache<String, Bitmap>(3 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
+    /** Cached cropped 16:9 banner bitmaps (RGB_565) for Home row and floating Overlay. */
+    internal val bannerCache = object : LruCache<String, Bitmap>(2 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+    /** Cached getActivityBanner() lookups so Home row / Overlay skip repeated Binder IPC. */
+    internal val bannerDrawables = HashMap<String, android.graphics.drawable.Drawable?>()
     // Posters get their own threads: one slow image server must not hold up the rest (or the row data).
     internal val posterIo = Executors.newFixedThreadPool(3)
     internal val ui = Handler(Looper.getMainLooper())
@@ -172,10 +179,6 @@ class MainActivity : Activity() {
     internal var appsDirty = APPS == null
     private var appGeneration = 0
     private var appsApplied = 0 // the appGeneration whose load was last shown: they differ while a load is in flight
-    private var pendingPack: String? = null // chosen pack not yet applied; null also means the user chose Default
-    private var hasPendingPack = false // distinguishes "user chose Default" from no pending selection
-    internal var iconPack: IconPacks.Pack? = null
-    private var iconPackStamp = ""
     internal var holdFired = false
     /** The applied dark look; every Home view reads them (see [Look], [lookOf]). */
     internal var look = lookOf()
@@ -208,12 +211,12 @@ class MainActivity : Activity() {
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             val pkg = i.data?.schemeSpecificPart
-            val known = apps.any { it.pkg == pkg } || pkg == prefs.getString("icon_pack", null)
+            val known = apps.any { it.pkg == pkg }
             val loading = appsApplied != appGeneration
             if (!changesAppList(i.action, pkg, known, loading) { hasLauncherEntry(packageManager, pkg!!) }) return
             appsDirty = true
             appGeneration++ // discard work that started before this package changed
-            i.data?.schemeSpecificPart?.let { GLYPHS.remove(it); ACCENTS.remove(it) } // an update may bring a new icon
+            i.data?.schemeSpecificPart?.let { GLYPHS.remove(it); ACCENTS.remove(it); bannerDrawables.remove(it); evictBanner(it) } // an update may bring a new icon
             // The system can tell us after we are back in front, for example after an uninstall: onResume has run already.
             if (resumed) {
                 ui.removeCallbacks(refreshIfDirty)
@@ -283,7 +286,7 @@ class MainActivity : Activity() {
         videoWallpaper = VideoWallpaper(findViewById<SurfaceView>(R.id.videoWallpaper),
             { layout.wallpaper?.alpha = 0f },
             { layout.wallpaper?.alpha = 1f; if (resumed) toast(getString(R.string.video_cannot_play), long = true) },
-            { if (currentWallpaper() == AERIAL_AUTO_CHOICE && aerialCycleMinutes() == 0) nextAerialVideo() })
+            { if (currentWallpaper() == AERIAL_AUTO_CHOICE && autoCycleMinutes(AERIAL_AUTO_CHOICE) == 0) nextAutoWallpaper(AERIAL_AUTO_CHOICE) })
         homeApps = AppRow(this, layout.appRow, layout.appScroll)
         homeCards = WatchRow(this, layout.watchRow, layout.watchTitle, layout.watchScroll)
         homeTop = TopRow(this, layout.topBar, layout.topIcons)
@@ -399,7 +402,6 @@ class MainActivity : Activity() {
         // Only rebuild what changed, so focus stays where it was when returning from an app.
         if (appsDirty) refreshApps() else if (homeApps.host?.childCount == 0) homeApps.renderApps()
         restoreHomeRef() // a recreate's saved focus/scroll lands now the window is attached (cards follow in WatchRow)
-        checkIconPack()
         homeCards.refreshWatchNext()
         ui.removeCallbacks(wallpaperTick)
         ui.post(wallpaperTick)
@@ -454,9 +456,17 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
+    internal fun evictBanner(pkg: String) {
+        val prefix = "$pkg|"
+        bannerCache.snapshot().keys.filter { it.startsWith(prefix) }.forEach { bannerCache.remove(it) }
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         posters.evictAll()
+        thumbCache.evictAll()
+        bannerCache.evictAll()
+        baked.clear()
     }
 
     override fun onDestroy() {
@@ -638,15 +648,21 @@ class MainActivity : Activity() {
 
     internal var photoPreview: PhotoPreview? = null
 
-    /** While the home screen shows, an Aerial Views auto wallpaper moves on to its next video when its time is up. */
+    /** While the home screen shows, an Automatic wallpaper moves on when its time is up. */
     internal val wallpaperTick = object : Runnable {
         override fun run() {
-            if (currentWallpaper() != AERIAL_AUTO_CHOICE) return
-            val mins = aerialCycleMinutes()
+            val choice = currentWallpaper()
+            if (!isAutoWallpaperChoice(choice)) return
+            val mins = autoCycleMinutes(choice)
             if (mins <= 0) return
+            val atKey = when (choice) {
+                PHOTOS_AUTO_CHOICE -> "wp_photos_at"
+                COLLECTION_AUTO_CHOICE -> "wp_collection_at"
+                else -> "wp_aerial_at"
+            }
             val every = mins * 60_000L
-            val wait = prefs.getLong("wp_aerial_at", 0) + every - System.currentTimeMillis()
-            if (wait <= 0) nextAerialVideo()
+            val wait = prefs.getLong(atKey, 0) + every - System.currentTimeMillis()
+            if (wait <= 0) nextAutoWallpaper(choice)
             ui.postDelayed(this, if (wait <= 0) every else wait)
         }
     }
@@ -743,10 +759,12 @@ class MainActivity : Activity() {
      * it changes. [ext] marks a row that opens Android's settings, [header] a group's title and [hero] the big
      * wallpaper card at the top of the main list.
      */
+    internal class Slider(val min: Int, val max: Int, val value: Int, val format: (Int) -> String, val onChange: (Int) -> Unit)
+
     internal class RowStyle(val icon: Int? = null, val sub: String? = null, val choices: List<Pair<String, Int?>>? = null,
                            val thumb: Pair<String, Boolean>? = null, val help: String? = null, val area: Int? = null,
                            val art: String? = null, val ext: Boolean = false, val header: Boolean = false, val hero: Boolean = false,
-                           val dim: String? = null, val logo: String? = null)
+                           val dim: String? = null, val logo: String? = null, val slider: Slider? = null)
 
     // Settings colours, one set for each surface (dark or light, solid or glass), live on [Look] (see [Look.ink]).
 
@@ -783,15 +801,8 @@ class MainActivity : Activity() {
     // ---------- apps row ----------
 
     /** Labels and icons come from each app's resources, ~200 ms on this TV: done off the UI thread. */
-    internal fun refreshApps(pack: String? = prefs.getString("icon_pack", null), selectPack: Boolean = false) {
+    internal fun refreshApps() {
         appsDirty = false
-        // A pending selection survives a generation bump, so a package change mid-load cannot drop it.
-        if (selectPack) {
-            pendingPack = pack
-            hasPendingPack = true
-        }
-        val effectivePack = if (!selectPack && hasPendingPack) pendingPack else pack
-        val effectiveSelect = selectPack || hasPendingPack
         val generation = ++appGeneration
         val appContext = applicationContext
         val pm = appContext.packageManager
@@ -806,33 +817,6 @@ class MainActivity : Activity() {
                     val activity = activityRef.get() ?: return@post
                     if (!activity.isDestroyed && generation == activity.appGeneration) {
                         activity.appsDirty = true
-                        if (effectiveSelect) activity.toast(activity.getString(R.string.icon_pack_failed), long = true)
-                        if (effectiveSelect && activity.hasPendingPack && activity.pendingPack == effectivePack) {
-                            activity.pendingPack = null
-                            activity.hasPendingPack = false
-                        }
-                    }
-                }
-                return@execute
-            }
-            val stamp = IconPacks.stamp(appContext, effectivePack)
-            val artwork = if (effectivePack == null) null else try {
-                IconPacks.load(appContext, effectivePack, list.mapNotNull { it.launch.component?.flattenToString() })
-            } catch (e: Exception) {
-                android.util.Log.w("Plume", "Icon pack unavailable: $effectivePack", e)
-                null
-            }
-            if (effectiveSelect && effectivePack != null && artwork == null) {
-                handler.post {
-                    val activity = activityRef.get() ?: return@post
-                    if (!activity.isDestroyed && generation == activity.appGeneration) {
-                        activity.toast(activity.getString(R.string.icon_pack_failed), long = true)
-                        activity.updateIconPackSetting()
-                        if (activity.hasPendingPack && activity.pendingPack == effectivePack) {
-                            activity.pendingPack = null
-                            activity.hasPendingPack = false
-                            activity.refreshApps()
-                        }
                     }
                 }
                 return@execute
@@ -845,13 +829,6 @@ class MainActivity : Activity() {
                 val activity = activityRef.get() ?: return@post
                 if (activity.isDestroyed || generation != activity.appGeneration) return@post
                 activity.appsApplied = generation
-                if (effectiveSelect) activity.prefs.edit().putString("icon_pack", effectivePack).apply()
-                if (effectiveSelect && activity.hasPendingPack && activity.pendingPack == effectivePack) {
-                    activity.pendingPack = null
-                    activity.hasPendingPack = false
-                }
-                activity.iconPack = artwork
-                activity.iconPackStamp = stamp
                 if (inputs.isNotEmpty() && !activity.prefs.getBoolean("inputs_moved", false)) activity.homeApps.moveInputsToSources(inputs)
                 // Once: extra apps leave the home row. row_hidden lists the extras put back in from now on.
                 if (!activity.prefs.getBoolean("extras_moved", false)) activity.prefs.edit().putBoolean("extras_moved", true)
@@ -881,22 +858,6 @@ class MainActivity : Activity() {
                     activity.openAllApps(activity.recents.isOpen)
                     activity.allAppsScreen.select(selected)
                 }
-                activity.updateIconPackSetting()
-            }
-        }
-    }
-
-    private fun checkIconPack() {
-        val pack = prefs.getString("icon_pack", null)
-        val generation = appGeneration
-        val appContext = applicationContext
-        val handler = Handler(Looper.getMainLooper())
-        val activityRef = WeakReference(this)
-        io.execute {
-            val stamp = IconPacks.stamp(appContext, pack)
-            handler.post {
-                val activity = activityRef.get() ?: return@post
-                if (!activity.isDestroyed && generation == activity.appGeneration && stamp != activity.iconPackStamp) activity.refreshApps()
             }
         }
     }
@@ -1135,25 +1096,28 @@ class MainActivity : Activity() {
         const val WALLPAPER_CARD = -2
         val WALLPAPER_KEYS = setOf(R.string.wallpaper)
         /** Rows whose choices are drawn as pictures (see OptionArt). */
-        val ROW_ART = mapOf(R.string.row_size to "size", R.string.row_position to "position")
+        val ROW_ART = mapOf(R.string.row_position to "position")
         val ROW_ICONS = mapOf(
             R.string.app_animations to R.drawable.ms_open_in_full,
             R.string.edit_apps_row to R.drawable.ms_swap_horiz, R.string.apps_in_row to R.drawable.ms_checklist, R.string.auto_add_apps to R.drawable.ms_apps, R.string.sort_apps to R.drawable.ms_sort,
-            R.string.icon_style to R.drawable.ms_apps, R.string.icon_pack to R.drawable.ms_apps, R.string.row_size to R.drawable.ms_format_size, R.string.app_names to R.drawable.ms_label,
+            R.string.icon_style to R.drawable.ms_apps, R.string.row_size to R.drawable.ms_format_size, R.string.app_names to R.drawable.ms_label,
             R.string.row_position to R.drawable.ms_format_align_left,
+            R.string.overlay_enable to R.drawable.ms_visibility, R.string.overlay_size to R.drawable.ms_format_size,
+            R.string.overlay_apps to R.drawable.ms_checklist, R.string.overlay_recents to R.drawable.ms_schedule,
+            R.string.overlay_recents_max to R.drawable.ms_filter_list, R.string.overlay_names to R.drawable.ms_label,
+            R.string.overlay_timeout to R.drawable.ms_timer,
             R.string.show_row to R.drawable.ms_visibility, R.string.apps_when_hidden to R.drawable.ms_vertical_align_bottom, R.string.row_name to R.drawable.ms_edit,
             R.string.show_icons to R.drawable.ms_badge, R.string.cw_apps to R.drawable.ms_widgets, R.string.cw_channels to R.drawable.ms_podcasts,
             R.string.restore_hidden to R.drawable.ms_visibility_off,
             R.string.clock_style to R.drawable.ms_schedule, R.string.clock_size to R.drawable.ms_format_size,
             R.string.date_format to R.drawable.ms_schedule, R.string.time_format to R.drawable.ms_schedule,
-            R.string.screensaver to R.drawable.ms_bedtime, R.string.test_screensaver to R.drawable.ms_play_circle, R.string.screensaver_timing to R.drawable.ms_timer,
+            R.string.screensaver to R.drawable.ms_bedtime, R.string.test_screensaver to R.drawable.ms_play_circle, R.string.screensaver_timing to R.drawable.ms_timer, R.string.sleep_timing to R.drawable.ms_bedtime,
             R.string.home_button to R.drawable.ms_home, R.string.default_launcher to R.drawable.ms_home_app_logo, R.string.smooth_volume to R.drawable.ms_volume_up,
-            R.string.recent_previews to R.drawable.ms_view_carousel,
             R.string.section_keys to R.drawable.ms_keyboard, R.string.setup_home to R.drawable.ms_restart_alt,
         )
         val SECTION_ICONS = mapOf(
             R.string.section_style to R.drawable.ms_palette, R.string.section_clock_weather to R.drawable.ms_schedule,
-            R.string.section_app_row to R.drawable.ms_view_carousel, R.string.bottom_row to R.drawable.ms_video_library,
+            R.string.section_app_row to R.drawable.ms_view_carousel, R.string.section_overlay to R.drawable.ms_apps, R.string.bottom_row to R.drawable.ms_video_library,
             R.string.section_screensaver to R.drawable.ms_bedtime, R.string.section_remote_home to R.drawable.ms_settings_remote,
         )
         /** The help line shown at the bottom of Plume settings while a row is selected. */
@@ -1163,17 +1127,20 @@ class MainActivity : Activity() {
             R.string.app_names to R.string.help_app_names, R.string.row_position to R.string.help_row_position, R.string.show_row to R.string.help_show_row,
             R.string.clock_style to R.string.help_clock_style, R.string.clock_size to R.string.help_clock_size, R.string.screensaver to R.string.help_screensaver_pick,
             R.string.test_screensaver to R.string.help_preview,
-            R.string.section_app_row to R.string.help_apps_row, R.string.bottom_row to R.string.help_shows_row,
+            R.string.section_app_row to R.string.help_apps_row, R.string.section_overlay to R.string.help_overlay, R.string.bottom_row to R.string.help_shows_row,
+            R.string.overlay_enable to R.string.help_overlay_enable, R.string.overlay_size to R.string.help_overlay_size,
+            R.string.overlay_apps to R.string.help_overlay_apps, R.string.overlay_recents to R.string.help_overlay_recents,
+            R.string.overlay_recents_max to R.string.help_overlay_recents_max, R.string.overlay_names to R.string.help_overlay_names,
+            R.string.overlay_timeout to R.string.help_overlay_timeout,
             R.string.section_screensaver to R.string.help_screensaver, R.string.section_remote_home to R.string.help_remote_home,
             R.string.updates to R.string.help_updates,
             R.string.edit_apps_row to R.string.help_rearrange, R.string.apps_in_row to R.string.help_choose_apps, R.string.auto_add_apps to R.string.help_auto_add_apps,
-            R.string.sort_apps to R.string.help_order, R.string.icon_style to R.string.help_icon_style, R.string.icon_pack to R.string.help_icon_pack, R.string.row_size to R.string.help_row_size,
+            R.string.sort_apps to R.string.help_order, R.string.icon_style to R.string.help_icon_style, R.string.row_size to R.string.help_row_size,
             R.string.apps_when_hidden to R.string.help_apps_when_hidden, R.string.row_name to R.string.help_row_name,
             R.string.show_icons to R.string.help_show_icons,
             R.string.cw_apps to R.string.help_from_apps, R.string.cw_channels to R.string.help_channels, R.string.cards_rows to R.string.help_cards_rows,
-            R.string.restore_hidden to R.string.help_hidden_shows, R.string.screensaver_timing to R.string.help_screensaver_delay,
+            R.string.restore_hidden to R.string.help_hidden_shows, R.string.screensaver_timing to R.string.help_screensaver_delay, R.string.sleep_timing to R.string.help_sleep_timing,
             R.string.home_button to R.string.help_home_button, R.string.smooth_volume to R.string.help_smooth_volume,
-            R.string.recent_previews to R.string.help_recent_previews,
             R.string.default_launcher to R.string.help_default_launcher,
             R.string.setup_home to R.string.help_run_setup, R.string.section_keys to R.string.help_remote_keys,
         )
@@ -1204,9 +1171,9 @@ class MainActivity : Activity() {
         const val UPDATE_STATUS = "dev.plume.UPDATE_STATUS"
         const val WRITE_EPG ="com.android.providers.tv.permission.WRITE_EPG_DATA"
         const val HDMI = "hdmi:" // App.pkg prefix for HDMI device tiles; the rest is the TV input id
-        const val ROW_TILES = 8 // across at Standard size; the other sizes scale from it
-        /** "Size" setting -> its name, and how many tiles fit across. 8 and 4 keep the columns over the four cards. */
-        val ROW_SIZES = linkedMapOf("standard" to (R.string.size_standard to 8), "large" to (R.string.size_large to 6), "largest" to (R.string.size_largest to 4))
+        const val ROW_TILES = 8 // across at default size; other sizes scale from it
+        const val ROW_TILE_MIN = 4 // largest tiles
+        const val ROW_TILE_MAX = 10 // smallest tiles
         /** Icon style setting -> its name. */
         val ICON_STYLES = linkedMapOf(ICON_STYLE_KEYS[0] to R.string.monochrome, ICON_STYLE_KEYS[1] to R.string.colour, ICON_STYLE_KEYS[2] to R.string.banner, ICON_STYLE_KEYS[3] to R.string.banner_mono)
         const val INK_MARK = "ink mark" // tag on a card's detail line whose source mark takes the text colour

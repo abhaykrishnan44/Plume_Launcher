@@ -32,7 +32,10 @@ import dev.plume.wallpaper.isVthumbBlocked
 import dev.plume.wallpaper.remoteThumbIo
 import dev.plume.wallpaper.videoScenes
 import dev.plume.wallpaper.AERIAL_AUTO_CHOICE
+import dev.plume.wallpaper.COLLECTION_AUTO_CHOICE
+import dev.plume.wallpaper.PHOTOS_AUTO_CHOICE
 import dev.plume.wallpaper.aerialAutoFile
+import dev.plume.wallpaper.autoCurrentChoice
 import dev.plume.wallpaper.wallpaperDir
 import java.io.File
 import dev.plume.MainActivity.Companion.AREA_ALL
@@ -101,16 +104,19 @@ internal fun MainActivity.groupTitle(text: String) = label(text, 13f, look).appl
 /** Focus fades the plate in and lights the row; the row's own parts restyle themselves in [onFocus]. */
 internal fun MainActivity.panelFocus(v: View, radius: Int, help: String?, area: Int?, onFocus: (Boolean) -> Unit) {
     val lit = plate(radius)
+    var plateAnim: ValueAnimator? = null
     v.isFocusable = true
     v.isClickable = true
     v.setOnFocusChangeListener { _, _ ->
         val focused = showsFocus(v)
+        plateAnim?.cancel()
         v.background = if (focused) lit else null
-        if (focused) ValueAnimator.ofInt(0, 255).apply {
+        if (focused) plateAnim = ValueAnimator.ofInt(0, 255).apply {
             duration = 140
             interpolator = DECELERATE
             addUpdateListener { lit.alpha = it.animatedValue as Int }
-        }.start()
+            start()
+        }
         if (!dark) { // the white card needs a shadow to stand off the near-white panel
             v.outlineProvider = ViewOutlineProvider.BACKGROUND
             v.elevation = if (focused) dp(3).toFloat() else 0f
@@ -129,8 +135,9 @@ internal fun MainActivity.settingsRow(title: String, value: String, step: ((Int)
     if (style?.hero == true) return heroRow(title, value, style, action)
     val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
     val options = style?.choices
+    val slider = style?.slider
     // Choices that would squeeze the title go under it, across the row.
-    val stacked = style?.art != null || options != null && (options.size > 2 || title.length + options.sumOf { it.first.length } > 26)
+    val stacked = slider != null || style?.art != null || options != null && (options.size > 2 || title.length + options.sumOf { it.first.length } > 26)
     val restyle = mutableListOf<(Boolean) -> Unit>()
     val name = label(title, 16f, look).apply { setTextColor(look.restInk()) }
     val sub = style?.sub?.let { label(it, 13f, look).apply { setTextColor(look.valueInk()) } }
@@ -154,7 +161,29 @@ internal fun MainActivity.settingsRow(title: String, value: String, step: ((Int)
         end.addView(wallpaperThumb(choice, forDark), LinearLayout.LayoutParams(dp(80), dp(45)))
     }
     var below: View? = null
+    var rowStep = step
+    var rowAction = action
     when {
+        slider != null -> {
+            var pos = slider.value.coerceIn(slider.min, slider.max)
+            val shown = label(slider.format(pos), 15f, look).apply { setTextColor(look.valueInk()) }
+            end.addView(shown, LinearLayout.LayoutParams(wrap, wrap).apply { marginStart = dp(16) })
+            restyle += { f -> shown.setTextColor(look.valueInk(f)) }
+            val (view, setPos, paint) = sliderBar(slider.min, slider.max, pos)
+            restyle += paint
+            below = view
+            val moveTo = { next: Int ->
+                val clamped = next.coerceIn(slider.min, slider.max)
+                if (clamped != pos) {
+                    pos = clamped
+                    shown.text = slider.format(pos)
+                    setPos(pos)
+                    slider.onChange(pos)
+                }
+            }
+            rowStep = { d -> moveTo(pos + d) }
+            rowAction = { moveTo(if (pos >= slider.max) slider.min else pos + 1) }
+        }
         options != null -> {
             val (view, paint) = if (style.art != null) artChoices(style.art, options, value) else choices(options, value, stacked, style.dim)
             restyle += paint
@@ -192,19 +221,22 @@ internal fun MainActivity.settingsRow(title: String, value: String, step: ((Int)
         minimumHeight = dp(if (sub != null) 68 else 56)
         addView(line, LinearLayout.LayoutParams(MATCH_PARENT, wrap))
         below?.let { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, wrap).apply { topMargin = dp(10); marginStart = if (iconView != null) dp(40) else 0 }) }
-        setOnClickListener { action() }
+        setOnClickListener { rowAction() }
+        var nameAnim: ValueAnimator? = null
         panelFocus(this, 12, style?.help, style?.area) { focused ->
             // The title glides to bright rather than snapping, so moving through the list feels smooth.
-            ValueAnimator.ofArgb(name.currentTextColor, if (focused) look.focusInk() else look.restInk()).apply {
+            nameAnim?.cancel()
+            nameAnim = ValueAnimator.ofArgb(name.currentTextColor, if (focused) look.focusInk() else look.restInk()).apply {
                 duration = 160
                 interpolator = DECELERATE
                 addUpdateListener { a -> name.setTextColor(a.animatedValue as Int) }
-            }.start()
+                start()
+            }
             if (style?.logo == null) iconView?.let { v -> style?.icon?.let { v.setImageResource(if (focused) filled(it) else it) }; v.setColorFilter(look.iconInk(focused)) }
             sub?.setTextColor(look.valueInk(focused))
             restyle.forEach { it(focused) }
         }
-        tag = step // dispatchKeyEvent calls it for Left (-1) and Right (+1)
+        tag = rowStep // dispatchKeyEvent calls it for Left (-1) and Right (+1)
     }
 }
 
@@ -284,6 +316,48 @@ internal fun MainActivity.choices(options: List<Pair<String, Int?>>, picked: Str
     return box to paint
 }
 
+/** A horizontal D-pad slider drawn in the panel's ink; returns the view, a setter, and its focus restyler. */
+internal fun MainActivity.sliderBar(min: Int, max: Int, initial: Int): Triple<View, (Int) -> Unit, (Boolean) -> Unit> {
+    var pos = initial.coerceIn(min, max)
+    var isFocused = false
+    val trackH = dp(6)
+    val thumbS = dp(16)
+    val rail = View(this)
+    val fill = View(this)
+    val thumb = View(this)
+    val holder = FrameLayout(this).apply {
+        addView(rail, FrameLayout.LayoutParams(MATCH_PARENT, trackH, Gravity.CENTER_VERTICAL))
+        addView(fill, FrameLayout.LayoutParams(0, trackH, Gravity.CENTER_VERTICAL or Gravity.START))
+        addView(thumb, FrameLayout.LayoutParams(thumbS, thumbS, Gravity.CENTER_VERTICAL or Gravity.START))
+        minimumHeight = dp(24)
+    }
+    val layoutFill = {
+        val w = holder.width
+        if (w > 0) {
+            val range = (max - min).coerceAtLeast(1)
+            val usable = (w - thumbS).coerceAtLeast(0)
+            val cx = (pos - min) * usable / range + thumbS / 2
+            fill.layoutParams = (fill.layoutParams as FrameLayout.LayoutParams).apply { width = cx }
+            thumb.translationX = (cx - thumbS / 2).toFloat()
+        }
+    }
+    holder.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layoutFill() }
+    val paint = { focused: Boolean ->
+        isFocused = focused
+        val active = if (focused) look.focusInk() else look.restInk()
+        rail.background = GradientDrawable().apply { cornerRadius = trackH / 2f; setColor(look.ink(if (focused) .22f else .14f)) }
+        fill.background = GradientDrawable().apply { cornerRadius = trackH / 2f; setColor(active) }
+        thumb.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(active) }
+    }
+    val setPos = { next: Int ->
+        pos = next.coerceIn(min, max)
+        layoutFill()
+        paint(isFocused)
+    }
+    paint(false)
+    return Triple(holder, setPos, paint)
+}
+
 /** Choices drawn as small pictures of what they do ([OptionArt]), each with its name under it. */
 internal fun MainActivity.artChoices(kind: String, options: List<Pair<String, Int?>>, picked: String): Pair<View, (Boolean) -> Unit> {
     val cells = options.mapIndexed { i, (text, _) ->
@@ -339,8 +413,11 @@ internal fun MainActivity.wallpaperThumb(choice: String, forDark: Boolean, big: 
     } else if (!choice.startsWith("plain:")) exec.execute {
         if (isDestroyed) return@execute
         val bmp = key?.let { thumbCache.get(it) } ?: try {
-            // 1920 px wide comes out 120 for a row, 480 for the hero card
-            val small = BitmapFactory.Options().apply { inSampleSize = if (big) 4 else 16 }
+            // 1920 px wide comes out 120 for a row, 480 for the hero card; RGB_565 halves RAM.
+            val small = BitmapFactory.Options().apply {
+                inSampleSize = if (big) 4 else 16
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
             when {
                 choice.startsWith("file:") -> BitmapFactory.decodeFile(File(wallpaperDir(), choice.removePrefix("file:")).path, small)
                 choice.startsWith("pack:") -> BitmapFactory.decodeFile(File(packDir(), choice.removePrefix("pack:")).path, small)
@@ -351,6 +428,8 @@ internal fun MainActivity.wallpaperThumb(choice: String, forDark: Boolean, big: 
                     else videoScenes(this@wallpaperThumb).firstOrNull { it.file == fileName }?.let { remoteVideoThumb(it) }
                 }
                 choice == AERIAL_AUTO_CHOICE -> aerialAutoFile()?.let { videoThumb(it) }
+                choice == PHOTOS_AUTO_CHOICE -> autoCurrentChoice(choice)?.let { BitmapFactory.decodeFile(File(wallpaperDir(), it.removePrefix("file:")).path, small) }
+                choice == COLLECTION_AUTO_CHOICE -> autoCurrentChoice(choice)?.let { BitmapFactory.decodeFile(File(packDir(), it.removePrefix("pack:")).path, small) }
                 else -> null
             }
         } catch (e: Exception) {

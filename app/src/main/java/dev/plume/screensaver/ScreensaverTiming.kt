@@ -1,6 +1,7 @@
 package dev.plume.screensaver
 
 internal val SCREENSAVER_DELAYS = listOf(0, 5, 10, 15, 30, 60)
+internal val SLEEP_DELAYS = listOf(0, 10, 15, 20, 30, 60, 120) // minutes; 0 = Never (writes -1 ms)
 
 /** Save the system timeout, plus Fire OS's timeout, without leaving a partial change. Zero means Never. */
 internal fun saveScreensaverDelay(minutes: Int, fireTv: Boolean,

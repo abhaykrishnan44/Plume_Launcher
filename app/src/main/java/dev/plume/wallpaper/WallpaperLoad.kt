@@ -58,6 +58,8 @@ internal fun MainActivity.movedWallpaper(choice: String): String {
 
 internal fun MainActivity.wallpaperName(choice: String) = when {
     choice == AERIAL_AUTO_CHOICE -> getString(R.string.aerial_views)
+    choice == PHOTOS_AUTO_CHOICE -> getString(R.string.wall_my_photos)
+    choice == COLLECTION_AUTO_CHOICE -> getString(R.string.wall_collection)
     choice.startsWith("video:") -> videoScenes(this).firstOrNull { "video:${it.file}" == choice }?.name
         ?: choice.removePrefix("video:").substringBeforeLast('.')
     choice.startsWith("pack:") -> packPhotoName(choice.removePrefix("pack:"))
@@ -100,6 +102,10 @@ internal fun MainActivity.loadWallpaper(decodedUpload: Bitmap? = null) {
     }
     val view = findViewById<ImageView>(R.id.wallpaper)
     val aerialAuto = choice == AERIAL_AUTO_CHOICE
+    val resolvedChoice = when (choice) {
+        PHOTOS_AUTO_CHOICE, COLLECTION_AUTO_CHOICE -> autoCurrentChoice(choice) ?: plainWallpaper()
+        else -> choice
+    }
     val videoFile = when {
         choice.startsWith("video:") -> File(wallpaperDir(), choice.removePrefix("video:"))
         aerialAuto -> aerialAutoFile()
@@ -109,7 +115,7 @@ internal fun MainActivity.loadWallpaper(decodedUpload: Bitmap? = null) {
     val load = ++wallpaperLoad
     view.alpha = 1f
     if (!video) videoWallpaper.clear()
-    if (choice.startsWith("plain:") || (aerialAuto && videoFile == null)) { // the root's ground colour shows through
+    if (resolvedChoice.startsWith("plain:") || (aerialAuto && videoFile == null)) { // the root's ground colour shows through
         retainedWallpaper = null
         photoWallpaper.clear()
         view.setImageDrawable(null)
@@ -149,12 +155,12 @@ internal fun MainActivity.loadWallpaper(decodedUpload: Bitmap? = null) {
     val allowedUpload = decodedUpload
     io.execute {
         val bmp = allowedUpload ?: try {
-            decodeWallpaperChoice(appContext, choice, allowUhd, videoFile, pack, dir)
+            decodeWallpaperChoice(appContext, resolvedChoice, allowUhd, videoFile, pack, dir)
         } catch (_: Exception) {
             null
         } catch (_: OutOfMemoryError) {
             if (allowUhd) try {
-                decodeWallpaperChoice(appContext, choice, false, videoFile, pack, dir)
+                decodeWallpaperChoice(appContext, resolvedChoice, false, videoFile, pack, dir)
             } catch (_: Exception) {
                 null
             } catch (_: OutOfMemoryError) {
@@ -182,9 +188,15 @@ internal fun MainActivity.loadWallpaper(decodedUpload: Bitmap? = null) {
 }
 
 internal const val AERIAL_AUTO_CHOICE = "aerial_auto"
+internal const val PHOTOS_AUTO_CHOICE = "photos_auto"
+internal const val COLLECTION_AUTO_CHOICE = "collection_auto"
+
+internal fun isAutoWallpaperChoice(choice: String): Boolean =
+    choice == AERIAL_AUTO_CHOICE || choice == PHOTOS_AUTO_CHOICE || choice == COLLECTION_AUTO_CHOICE
 
 internal fun isVideoWallpaperChoice(choice: String): Boolean =
     choice.startsWith("video:") || choice == AERIAL_AUTO_CHOICE
+
 internal val AERIAL_CYCLE_MINUTES = linkedMapOf(
     0 to R.string.aerial_auto_full_video,
     1 to R.string.every_1,
@@ -193,6 +205,84 @@ internal val AERIAL_CYCLE_MINUTES = linkedMapOf(
     30 to R.string.every_30,
     60 to R.string.every_60,
 )
+
+internal val PHOTO_CYCLE_MINUTES = linkedMapOf(
+    1 to R.string.every_1,
+    5 to R.string.every_5,
+    15 to R.string.every_15,
+    30 to R.string.every_30,
+    60 to R.string.every_60,
+)
+
+private fun autoSelKey(choice: String) = when (choice) {
+    PHOTOS_AUTO_CHOICE -> "wp_photos_selected"
+    COLLECTION_AUTO_CHOICE -> "wp_collection_selected"
+    else -> "wp_aerial_selected"
+}
+
+private fun autoCurKey(choice: String) = when (choice) {
+    PHOTOS_AUTO_CHOICE -> "wp_photos_current"
+    COLLECTION_AUTO_CHOICE -> "wp_collection_current"
+    else -> "wp_aerial_current"
+}
+
+private fun autoAtKey(choice: String) = when (choice) {
+    PHOTOS_AUTO_CHOICE -> "wp_photos_at"
+    COLLECTION_AUTO_CHOICE -> "wp_collection_at"
+    else -> "wp_aerial_at"
+}
+
+private fun autoEveryKey(choice: String) = when (choice) {
+    PHOTOS_AUTO_CHOICE -> "wp_photos_every"
+    COLLECTION_AUTO_CHOICE -> "wp_collection_every"
+    else -> "wp_aerial_every"
+}
+
+internal fun MainActivity.allAutoChoices(choice: String): List<String> = when (choice) {
+    PHOTOS_AUTO_CHOICE -> wallpaperDir()
+        ?.listFiles { f -> f.isFile && f.extension.lowercase() in setOf("jpg", "jpeg", "png", "webp") && f.length() > 0 }
+        ?.sortedBy { it.name }?.map { "file:${it.name}" }.orEmpty()
+    COLLECTION_AUTO_CHOICE -> packDir()
+        .listFiles { f -> f.isFile && f.extension.lowercase() in setOf("jpg", "jpeg", "png", "webp") && f.length() > 0 }
+        ?.sortedBy { it.name }?.map { "pack:${it.name}" }.orEmpty()
+    else -> downloadedAerialFiles().map { "video:${it.name}" }
+}
+
+internal fun MainActivity.autoSelection(choice: String): Set<String> =
+    prefs.getStringSet(autoSelKey(choice), emptySet()).orEmpty()
+
+internal fun MainActivity.autoCandidates(choice: String): List<String> {
+    val all = allAutoChoices(choice)
+    val selected = autoSelection(choice)
+    if (selected.isEmpty()) return all
+    return all.filter { it in selected }.ifEmpty { all }
+}
+
+internal fun MainActivity.autoCycleMinutes(choice: String): Int {
+    val map = if (choice == AERIAL_AUTO_CHOICE) AERIAL_CYCLE_MINUTES else PHOTO_CYCLE_MINUTES
+    val fallback = if (choice == AERIAL_AUTO_CHOICE) 0 else 15
+    return prefs.getInt(autoEveryKey(choice), fallback).takeIf { it in map } ?: fallback
+}
+
+internal fun MainActivity.autoCurrentChoice(choice: String): String? {
+    val candidates = autoCandidates(choice)
+    if (candidates.isEmpty()) return null
+    val cur = prefs.getString(autoCurKey(choice), null)
+    if (cur != null && cur in candidates) return cur
+    val picked = candidates.first()
+    prefs.edit().putString(autoCurKey(choice), picked).putLong(autoAtKey(choice), System.currentTimeMillis()).apply()
+    return picked
+}
+
+internal fun MainActivity.nextAutoWallpaper(choice: String) {
+    val candidates = autoCandidates(choice)
+    if (candidates.isEmpty()) return
+    val current = prefs.getString(autoCurKey(choice), null)
+    val pool = if (candidates.size > 1) candidates.filter { it != current } else candidates
+    val next = pool.random()
+    prefs.edit().putString(autoCurKey(choice), next).putLong(autoAtKey(choice), System.currentTimeMillis()).apply()
+    loadWallpaper()
+}
 
 internal fun MainActivity.downloadedAerialFiles(): List<File> =
     wallpaperDir()?.listFiles { f -> f.isFile && f.extension.equals("mp4", true) && f.length() > 0 }

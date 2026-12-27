@@ -10,6 +10,8 @@ import dev.plume.screensaver.aerialScreensaverOn
 import dev.plume.screensaver.pickScreensaver
 import dev.plume.screensaver.screensaverDelayName
 import dev.plume.screensaver.pickScreensaverDelay
+import dev.plume.screensaver.sleepDelayName
+import dev.plume.screensaver.pickSleepDelay
 import dev.plume.screensaver.testScreensaver
 import dev.plume.remote.keysSummary
 import dev.plume.remote.pickKeys
@@ -38,7 +40,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.plume.MainActivity
 import dev.plume.R
-import dev.plume.allapps.RecentPreviews
 import dev.plume.home.ClockFormat
 import dev.plume.home.channelKey
 import dev.plume.home.homeFallback
@@ -63,10 +64,13 @@ import dev.plume.MainActivity.Companion.WATCH_NEXT
 import dev.plume.MainActivity.Companion.CLOCK_SIZES
 import dev.plume.MainActivity.Companion.CLOCK_STYLES
 import dev.plume.MainActivity.Companion.ICON_STYLES
-import dev.plume.MainActivity.Companion.ROW_SIZES
+import dev.plume.MainActivity.Companion.ROW_TILE_MAX
+import dev.plume.MainActivity.Companion.ROW_TILE_MIN
 import dev.plume.MainActivity.Companion.ROW_ALIGN
+import dev.plume.MainActivity.Companion.EDIT_KEYS
 import dev.plume.MainActivity.Companion.ROW_SHOW
-import dev.plume.home.pickIconPack
+import dev.plume.home.AppRowOverlay
+import dev.plume.home.pickOverlayApps
 import dev.plume.home.pickWatchSources
 import dev.plume.home.pickChannels
 import dev.plume.home.pickRowName
@@ -169,11 +173,6 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
             homeApps.renderApps()
             renderSettings(R.string.icon_style)
         },
-        R.string.row_size to { d ->
-            prefs.edit().putString("row_size", ROW_SIZES.keys.toList().step(homeApps.rowSize(), d)).apply()
-            homeApps.renderApps()
-            renderSettings(R.string.row_size)
-        },
         R.string.row_position to { d ->
             prefs.edit().putString("row_align", ROW_ALIGN.keys.toList().step(homeApps.rowAlign(), d)).apply()
             homeApps.alignRow()
@@ -183,6 +182,10 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
             prefs.edit().putString("names", listOf("focus", "always", "never").step(names, d)).apply()
             homeApps.renderApps()
             renderSettings(R.string.app_names)
+        },
+        R.string.overlay_names to { d ->
+            prefs.edit().putString(AppRowOverlay.PREF_NAMES, listOf("always", "focus", "never").step(AppRowOverlay.namesMode(prefs), d)).apply()
+            renderSettings(R.string.overlay_names)
         },
         R.string.show_row to { d ->
             prefs.edit().putString("row_show", ROW_SHOW.keys.toList().step(homeCards.rowShow(), d)).apply()
@@ -226,12 +229,30 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
         R.string.icon_style to Triple(getString(R.string.icon_style), getString(ICON_STYLES.getValue(homeApps.iconStyle()))) {
             steps[R.string.icon_style]!!(1)
         },
-        R.string.icon_pack to Triple(getString(R.string.icon_pack),
-            if (prefs.getString("icon_pack", null) == null) getString(R.string.icon_pack_default)
-            else iconPack?.label ?: getString(R.string.icon_pack_unavailable)) { pickIconPack() },
-        R.string.row_size to Triple(getString(R.string.row_size), getString(ROW_SIZES.getValue(homeApps.rowSize()).first)) {
-            steps[R.string.row_size]!!(1)
+        R.string.row_size to Triple(getString(R.string.row_size), getString(R.string.row_size_across, homeApps.rowTiles())) {},
+        R.string.overlay_enable to Triple(getString(R.string.overlay_enable), toggle(AppRowOverlay.enabled(prefs))) {
+            prefs.edit().putBoolean(AppRowOverlay.PREF_ON, !AppRowOverlay.enabled(prefs)).apply()
+            renderSettings(R.string.overlay_enable)
         },
+        R.string.overlay_size to Triple(getString(R.string.overlay_size), getString(R.string.overlay_size_pct, AppRowOverlay.scalePct(prefs))) {},
+        R.string.overlay_apps to Triple(
+            getString(R.string.overlay_apps),
+            if (!AppRowOverlay.customApps(prefs)) getString(R.string.overlay_same_as_home)
+            else getString(R.string.overlay_apps_count, prefs.getStringSet(AppRowOverlay.PREF_APPS, emptySet()).orEmpty().size),
+        ) { pickOverlayApps() },
+        R.string.overlay_recents to Triple(getString(R.string.overlay_recents), toggle(AppRowOverlay.recentsOn(prefs))) {
+            prefs.edit().putBoolean(AppRowOverlay.PREF_RECENTS, !AppRowOverlay.recentsOn(prefs)).apply()
+            renderSettings(R.string.overlay_recents)
+        },
+        R.string.overlay_recents_max to Triple(getString(R.string.overlay_recents_max), getString(R.string.overlay_recents_count, AppRowOverlay.recentsMax(prefs))) {},
+        R.string.overlay_names to Triple(
+            getString(R.string.overlay_names),
+            mapOf("always" to getString(R.string.always), "focus" to getString(R.string.on_focus), "never" to getString(R.string.never)).getValue(AppRowOverlay.namesMode(prefs)),
+        ) { steps[R.string.overlay_names]!!(1) },
+        R.string.overlay_timeout to Triple(
+            getString(R.string.overlay_timeout),
+            AppRowOverlay.TIMEOUT_SECONDS[AppRowOverlay.timeoutIdx(prefs)].let { if (it == 0) getString(R.string.never) else getString(R.string.overlay_timeout_s, it) },
+        ) {},
         R.string.restore_hidden to Triple(getString(R.string.restore_hidden), if (hidden == 0) getString(R.string.none_hidden) else resources.getQuantityString(R.plurals.show_again, hidden, hidden)) {
             prefs.edit().remove("hidden_watch").apply()
             homeCards.watchKey = null
@@ -260,29 +281,13 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
         R.string.screensaver to Triple(getString(R.string.screensaver), if (galleryOn()) getString(R.string.aerial_views) else screensaverName()) { pickScreensaver() },
         R.string.test_screensaver to Triple(getString(R.string.test_screensaver), "") { testScreensaver() },
         R.string.screensaver_timing to Triple(getString(R.string.screensaver_timing), screensaverDelayName()) { pickScreensaverDelay() },
+        R.string.sleep_timing to Triple(getString(R.string.sleep_timing), sleepDelayName()) { pickSleepDelay() },
         R.string.setup_home to Triple(getString(R.string.setup_home), "") { closeLauncherSettings(); startHomeSetup() },
         R.string.home_button to Triple(getString(R.string.home_button), toggle(homeServiceOn())) { toggleHomeButton() },
         R.string.smooth_volume to Triple(getString(R.string.smooth_volume), toggle(prefs.getBoolean("smooth_volume", false))) {
             prefs.edit().putBoolean("smooth_volume", !prefs.getBoolean("smooth_volume", false)).commit()
             HomeOverride.running?.applyKeyFilter()
             renderSettings(R.string.smooth_volume)
-        },
-        R.string.recent_previews to Triple(getString(R.string.recent_previews), toggle(prefs.getBoolean(HomeOverride.RECENT_PREVIEWS, false))) {
-            if (prefs.getBoolean(HomeOverride.RECENT_PREVIEWS, false)) {
-                prefs.edit().remove(HomeOverride.RECENT_PREVIEWS).apply()
-                HomeOverride.running?.applyKeyFilter()
-                RecentPreviews.clear(this)
-                renderSettings(R.string.recent_previews)
-            } else {
-                homePopup(0, getString(R.string.recent_previews), getString(R.string.recent_previews_disclosure), null,
-                    getString(R.string.recent_previews_enable) to {
-                        prefs.edit().putBoolean(HomeOverride.RECENT_PREVIEWS, true).apply()
-                        HomeOverride.running?.applyKeyFilter()
-                        setupDialog?.dismiss()
-                        renderSettings(R.string.recent_previews)
-                    },
-                    getString(R.string.cancel) to { setupDialog?.dismiss() })
-            }
         },
         R.string.default_launcher to Triple(getString(R.string.default_launcher), if (isDefaultHome()) "Plume" else getString(R.string.press_to_set)) { makeDefaultHome() },
         R.string.updates to Triple(getString(R.string.updates), when {
@@ -305,17 +310,22 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
             rows[R.string.app_animations]!!.second,
             listOf(R.string.app_animations)),
         Triple(R.string.section_app_row, "${rows[R.string.apps_in_row]!!.second} · ${rows[R.string.row_position]!!.second}",
-            listOf(R.string.edit_apps_row, R.string.apps_in_row, R.string.auto_add_apps, R.string.sort_apps, R.string.icon_style, R.string.icon_pack, R.string.row_size, R.string.app_names, R.string.row_position)),
+            listOf(R.string.edit_apps_row, R.string.apps_in_row, R.string.auto_add_apps, R.string.sort_apps, R.string.icon_style, R.string.row_size, R.string.app_names, R.string.row_position)),
+        Triple(R.string.section_overlay, if (AppRowOverlay.enabled(prefs)) "${rows[R.string.overlay_size]!!.second} · ${rows[R.string.overlay_apps]!!.second}" else on(false),
+            listOfNotNull(
+                R.string.overlay_enable, R.string.overlay_size, R.string.overlay_apps,
+                R.string.overlay_recents, R.string.overlay_recents_max.takeIf { AppRowOverlay.recentsOn(prefs) },
+                R.string.overlay_names, R.string.overlay_timeout,
+            )),
         // "When hidden" only means something once the row can hide.
         Triple(R.string.bottom_row, "${homeCards.rowName()} · ${rows[R.string.show_row]!!.second}", listOfNotNull(R.string.show_row, R.string.apps_when_hidden.takeIf { homeCards.rowShow() != "always" },
             R.string.row_name, R.string.show_icons, R.string.cw_apps, R.string.cw_channels, R.string.cards_rows, R.string.restore_hidden)),
         Triple(R.string.section_clock_weather, "${rows[R.string.clock_style]!!.second} · ${rows[R.string.clock_size]!!.second}",
             listOf(R.string.clock_style, R.string.clock_size, R.string.date_format, R.string.time_format)),
-        Triple(R.string.section_screensaver, rows[R.string.screensaver]!!.second, listOf(R.string.screensaver, R.string.test_screensaver, R.string.screensaver_timing)),
+        Triple(R.string.section_screensaver, rows[R.string.screensaver]!!.second, listOf(R.string.screensaver, R.string.test_screensaver, R.string.screensaver_timing, R.string.sleep_timing)),
         // Home app is Android TV's own way (Google TV and Fire OS keep their home); Fire OS never passes keys to us, so no smooth volume there.
         Triple(R.string.section_remote_home, if (homeSetUp()) getString(R.string.home_button) else on(false),
             listOfNotNull(R.string.home_button, R.string.default_launcher.takeIf { !googleTv() && !fireTv() }, R.string.smooth_volume.takeIf { !fireTv() },
-                R.string.recent_previews.takeIf { Build.VERSION.SDK_INT >= 30 && !fireTv() },
                 R.string.section_keys, R.string.setup_home)),
     )
     val section = sections.firstOrNull { at in it.third && showPropertyRow(at) }
@@ -333,7 +343,7 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
         val choices = mapOf(
             R.string.sort_apps to listOf(R.string.manual, R.string.most_used).map { getString(it) to null },
             R.string.app_names to listOf(R.string.on_focus, R.string.always, R.string.never).map { getString(it) to null },
-            R.string.row_size to ROW_SIZES.values.map { getString(it.first) to null },
+            R.string.overlay_names to listOf(R.string.always, R.string.on_focus, R.string.never).map { getString(it) to null },
             R.string.row_position to ROW_ALIGN.values.map { getString(it.first) to null },
             R.string.show_row to ROW_SHOW.values.map { getString(it) to null },
             R.string.apps_when_hidden to listOf(R.string.stays_put, R.string.moves_down).map { getString(it) to null },
@@ -343,10 +353,42 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
         )
         val styles = keys.map { k ->
             val cost = k == R.string.smooth_volume && prefs.getBoolean("smooth_volume", false)
-            val volumeNote = if (prefs.getBoolean(HomeOverride.RECENT_PREVIEWS, false) && Build.VERSION.SDK_INT >= 30)
-                R.string.smooth_volume_preview_pause else R.string.smooth_volume_cost
-            RowStyle(ROW_ICONS[k], sub = if (cost) getString(volumeNote) else null, choices = choices[k],
-                help = help(k), area = SECTION_AREAS[section.first], art = ROW_ART[k],
+            val slider = when (k) {
+                R.string.row_size -> MainActivity.Slider(
+                    min = 0,
+                    max = ROW_TILE_MAX - ROW_TILE_MIN,
+                    value = ROW_TILE_MAX - homeApps.rowTiles(),
+                    format = { pos -> getString(R.string.row_size_across, ROW_TILE_MAX - pos) },
+                    onChange = { pos ->
+                        prefs.edit().putInt("row_tiles", ROW_TILE_MAX - pos).apply()
+                        homeApps.renderApps()
+                    },
+                )
+                R.string.overlay_size -> MainActivity.Slider(
+                    min = AppRowOverlay.SCALE_MIN / AppRowOverlay.SCALE_STEP,
+                    max = AppRowOverlay.SCALE_MAX / AppRowOverlay.SCALE_STEP,
+                    value = AppRowOverlay.scalePct(prefs) / AppRowOverlay.SCALE_STEP,
+                    format = { pos -> getString(R.string.overlay_size_pct, pos * AppRowOverlay.SCALE_STEP) },
+                    onChange = { pos -> prefs.edit().putInt(AppRowOverlay.PREF_SCALE, pos * AppRowOverlay.SCALE_STEP).apply() },
+                )
+                R.string.overlay_recents_max -> MainActivity.Slider(
+                    min = AppRowOverlay.RECENTS_MIN,
+                    max = AppRowOverlay.RECENTS_MAX,
+                    value = AppRowOverlay.recentsMax(prefs),
+                    format = { pos -> getString(R.string.overlay_recents_count, pos) },
+                    onChange = { pos -> prefs.edit().putInt(AppRowOverlay.PREF_RECENTS_MAX, pos).apply() },
+                )
+                R.string.overlay_timeout -> MainActivity.Slider(
+                    min = 0,
+                    max = AppRowOverlay.TIMEOUT_SECONDS.lastIndex,
+                    value = AppRowOverlay.timeoutIdx(prefs),
+                    format = { pos -> AppRowOverlay.TIMEOUT_SECONDS[pos].let { if (it == 0) getString(R.string.never) else getString(R.string.overlay_timeout_s, it) } },
+                    onChange = { pos -> prefs.edit().putInt(AppRowOverlay.PREF_TIMEOUT_IDX, pos).apply() },
+                )
+                else -> null
+            }
+            RowStyle(ROW_ICONS[k], sub = if (cost) getString(R.string.smooth_volume_cost) else null, choices = choices[k],
+                help = help(k), area = SECTION_AREAS[section.first], art = ROW_ART[k], slider = slider,
                 // Without the adb permission, Home opens Plume is switched on in Android's Accessibility screen.
                 ext = k == R.string.home_button && !homeServiceOn() && checkSelfPermission(WRITE_SECURE) != PackageManager.PERMISSION_GRANTED)
         }
@@ -371,6 +413,7 @@ internal fun MainActivity.renderSettings(at: Int = 0) {
         listOf(
             R.string.section_style,
             R.string.section_app_row,
+            R.string.section_overlay,
             R.string.bottom_row,
             R.string.section_clock_weather,
             R.string.section_screensaver,

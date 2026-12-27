@@ -200,6 +200,43 @@ internal fun MainActivity.pickScreensaverDelay() {
 }
 
 /** Android's screensaver settings (timing, sleep): plain Android TV and Google TV name them differently. */
+internal fun MainActivity.sleepDelayName(): String {
+    val ms = readDreamSetting("sleep_timeout")?.toLongOrNull() ?: return ""
+    if (ms <= 0L) return getString(R.string.never)
+    if (ms % 60_000L != 0L) return ""
+    val minutes = (ms / 60_000L).toInt()
+    return resources.getQuantityString(R.plurals.screensaver_minutes, minutes, minutes)
+}
+
+internal fun MainActivity.pickSleepDelay() {
+    if (checkSelfPermission(WRITE_SECURE) != PackageManager.PERMISSION_GRANTED) {
+        val hint = label(getString(R.string.screensaver_delay_permission) + "\n\nadb shell pm grant $packageName $WRITE_SECURE", 14f, look)
+            .apply { maxLines = 8; ellipsize = null }
+        return showPage(getString(R.string.sleep_timing),
+            listOf(page(getString(R.string.act_settings), "") { openScreensaverSettings() }), top = hint) {
+            renderSettings(R.string.sleep_timing)
+        }
+    }
+    val current = sleepDelayName()
+    showPage(getString(R.string.sleep_timing), SLEEP_DELAYS.map { minutes ->
+        val name = if (minutes == 0) getString(R.string.never)
+        else resources.getQuantityString(R.plurals.screensaver_minutes, minutes, minutes)
+        page(name, if (name == current) CHOSEN else "") {
+            val value = if (minutes == 0) "-1" else (minutes * 60_000L).toString()
+            try {
+                check(Settings.Secure.putString(contentResolver, "sleep_timeout", value))
+            } catch (e: Exception) {
+                android.util.Log.w("Plume", "Could not save sleep timeout", e)
+                toast(getString(R.string.sleep_timing_failed), long = true)
+            }
+            pickSleepDelay()
+        }
+    }, maxOf(0, SLEEP_DELAYS.indexOfFirst { minutes ->
+        current == if (minutes == 0) getString(R.string.never)
+        else resources.getQuantityString(R.plurals.screensaver_minutes, minutes, minutes)
+    })) { renderSettings(R.string.sleep_timing) }
+}
+
 internal fun MainActivity.openScreensaverSettings() {
     returnTo(R.string.screensaver_timing)
     for (action in listOf(Settings.ACTION_DREAM_SETTINGS, "com.google.android.tv.settings.ambient")) {

@@ -14,7 +14,6 @@ import android.widget.TextView
 import dev.plume.MainActivity
 import dev.plume.R
 import dev.plume.home.ClockFormat
-import dev.plume.home.IconPacks
 import dev.plume.home.ShowRows
 import dev.plume.home.Watch
 import dev.plume.home.appName
@@ -97,38 +96,24 @@ internal fun MainActivity.editClockFormat(title: Int, format: ClockFormat, patte
     field.requestFocus()
 }
 
-internal fun MainActivity.updateIconPackSetting() {
-    if (settingsScrim.visibility != View.VISIBLE || findViewById<TextView>(R.id.settingsTitle).text != getString(R.string.section_app_row)) return
-    val focus = settingsList.indexOfChild(currentFocus)
-    renderSettings(R.string.icon_pack)
-    val row = settingsList.getChildAt(focus)?.takeIf { it.isFocusable }
-    if (row != null) {
-        pendingSettingsFocus = null
-        row.requestFocus()
-    }
-}
-
-internal fun MainActivity.pickIconPack() {
-    var active = true
-    showPage(getString(R.string.icon_pack), emptyList(), top = label(getString(R.string.icon_pack_loading), 14f, look)) {
-        renderSettings(R.string.icon_pack)
-    }
-    pageExit = { active = false }
-    io.execute {
-        val packs = try { IconPacks.discover(this) } catch (_: Exception) { emptyList() }
-        ui.post {
-            if (!active || isDestroyed) return@post
-            val chosen = prefs.getString("icon_pack", null)
-            val choices = listOf(IconPacks.Choice("", getString(R.string.icon_pack_default))) + packs
-            showPage(getString(R.string.icon_pack), choices.map { choice ->
-                page(choice.label, if (choice.pkg == (chosen ?: "")) CHOSEN else "") {
-                    refreshApps(choice.pkg.takeIf { it.isNotEmpty() }, selectPack = true)
-                    renderSettings(R.string.icon_pack)
-                }
-            }, focus = choices.indexOfFirst { it.pkg == (chosen ?: "") }.coerceAtLeast(0),
-                top = label(getString(if (packs.isEmpty()) R.string.icon_pack_empty else R.string.help_icon_pack), 14f, look)
-                    .apply { maxLines = 6; ellipsize = null }) { renderSettings(R.string.icon_pack) }
+internal fun MainActivity.pickOverlayApps(focus: Int = 0) {
+    val custom = AppRowOverlay.customApps(prefs)
+    val selected = if (custom) prefs.getStringSet(AppRowOverlay.PREF_APPS, emptySet()).orEmpty()
+    else AppRowOverlay.homeRowApps(this).map { it.pkg }.toSet()
+    val all = homeApps.sortedApps()
+    val rows = listOf(page(getString(R.string.overlay_same_as_home), if (!custom) CHOSEN else "") {
+        prefs.edit().putBoolean(AppRowOverlay.PREF_CUSTOM, false).remove(AppRowOverlay.PREF_APPS).apply()
+        pickOverlayApps(0)
+    }) + all.mapIndexed { i, app ->
+        val on = app.pkg in selected
+        page(app.label, getString(if (on) R.string.on else R.string.off)) {
+            val next = if (on) selected - app.pkg else selected + app.pkg
+            prefs.edit().putBoolean(AppRowOverlay.PREF_CUSTOM, true).putStringSet(AppRowOverlay.PREF_APPS, next).apply()
+            pickOverlayApps(i + 1)
         }
+    }
+    showPage(getString(R.string.overlay_apps), rows, focus, crumb = getString(R.string.section_overlay)) {
+        renderSettings(R.string.overlay_apps)
     }
 }
 

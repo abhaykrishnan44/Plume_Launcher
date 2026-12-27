@@ -1,6 +1,7 @@
 package dev.plume.home
 
-import dev.plume.MainActivity.Companion.ROW_SIZES
+import dev.plume.MainActivity.Companion.ROW_TILE_MAX
+import dev.plume.MainActivity.Companion.ROW_TILE_MIN
 import dev.plume.MainActivity.Companion.ROW_TILES
 import dev.plume.MainActivity.Companion.DECELERATE
 import dev.plume.MainActivity.Companion.ROW_ALIGN
@@ -273,10 +274,15 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
     /** A brand or app colour made deep enough to carry a white mark. */
     internal fun deepen(c: Int) = with(a) { Color.rgb((Color.red(c) * 0.6f).toInt(), (Color.green(c) * 0.6f).toInt(), (Color.blue(c) * 0.6f).toInt()) }
 
-    /** "standard", "large" or "largest": how big the home row's tiles and banners are. */
-    internal fun rowSize() = with(a) { prefs.getString("row_size", null)?.takeIf { it in ROW_SIZES } ?: "standard" }
-
-    internal fun rowTiles() = with(a) { ROW_SIZES.getValue(rowSize()).second }
+    /** How many tiles fit across the home row (4..10; fewer = larger). Falls back to legacy "row_size" names. */
+    internal fun rowTiles(): Int = with(a) {
+        if (prefs.contains("row_tiles")) return@with prefs.getInt("row_tiles", ROW_TILES).coerceIn(ROW_TILE_MIN, ROW_TILE_MAX)
+        when (prefs.getString("row_size", null)) {
+            "largest" -> 4
+            "large" -> 6
+            else -> ROW_TILES
+        }
+    }
 
     /**
      * The grid the tiles fill. The row wraps its tiles, so its own width is theirs: the scroller's inner width is the
@@ -304,11 +310,14 @@ class AppRow(private val a: MainActivity, internal val host: ViewGroup?, private
      * Large and Largest stretch a banner of that width a little (most are 320 px, Largest is ~400 px on a 1080p TV).
      */
     internal fun appBanner(app: App): Drawable? = with(a) {
-    AppPictures.read(a, app.pkg, banner = true) ?: try {
-            packageManager.getActivityBanner(app.launch)
-        } catch (e: Exception) {
-            null
-        } }
+        AppPictures.read(a, app.pkg, banner = true) ?: bannerDrawables.getOrPut(app.pkg) {
+            try {
+                packageManager.getActivityBanner(app.launch)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
 
     /** "App names: Always": a name under every tile, same width and gap as the tiles, so they line up. */
     internal fun showNames() {

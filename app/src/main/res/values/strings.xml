@@ -53,10 +53,8 @@
     <string name="app_animations">Open from tile</string>
     <string name="sort_apps">Order</string>
     <string name="row_size">Size</string>
-    <string name="size_standard">Standard</string>
-    <string name="size_large">Large</string>
-    <string name="size_largest">Largest</string>
-    <string name="help_row_size">Bigger apps, and fewer across the screen. Press Left or Right to try each size.</string>
+    <string name="row_size_across">%1$d across</string>
+    <string name="help_row_size">Slide Left or Right to make the apps smaller or larger.</string>
     <string name="manual">Manual</string>
     <string name="most_used">Most used</string>
     <string name="apps_in_row">Choose apps</string>
@@ -67,13 +65,6 @@
     <string name="always">Always</string>
     <string name="never">Never</string>
     <string name="icon_style">Icon style</string>
-    <string name="icon_pack">Icon pack</string>
-    <string name="icon_pack_default">Default</string>
-    <string name="icon_pack_unavailable">Unavailable</string>
-    <string name="icon_pack_loading">Finding icon packs…</string>
-    <string name="icon_pack_empty">Install a compatible icon pack on this TV. It will appear here.</string>
-    <string name="icon_pack_failed">Cannot load this icon pack. Plume keeps the current selection.</string>
-    <string name="help_icon_pack">Select an installed icon pack. Apps without a matching icon keep their current artwork.</string>
     <string name="colour">Colour</string>
     <string name="monochrome">Monochrome</string>
     <string name="banner">Banner</string>
@@ -177,11 +168,6 @@
     <string name="all_apps">All apps</string>
     <string name="recent_apps">Recent apps</string>
     <string name="act_plume_recents">Plume recent apps</string>
-    <string name="recent_previews">App window previews</string>
-    <string name="help_recent_previews">Turn on Home opens Plume. Open an app, then press Home twice to see its last screen in Recent apps. Previews pause Smooth volume.</string>
-    <string name="smooth_volume_preview_pause">Paused for previews</string>
-    <string name="recent_previews_enable">Enable previews</string>
-    <string name="recent_previews_disclosure">Plume uses its Home accessibility service to capture the current screen when you press Home or open Recent apps from another app. Plume saves the last screen of up to six apps, only on this TV. It never shares them or puts them in a backup. Turn this off to delete them.</string>
     <string name="recent_open">Open</string>
     <string name="recent_remove">Remove</string>
     <string name="recent_clear_all">Clear all</string>
@@ -194,7 +180,7 @@
     <!-- Shown in Android's Accessibility list. The two "Turn on/off" hints quote it, so keep them the same. -->
     <string name="home_service_label">Plume: Home button</string>
     <string name="your_area">your area</string>
-    <string name="help_clock_weather">The weather under the clock, and the place it is for.</string>
+    <string name="help_clock_weather">The style, size and format of the clock.</string>
     <string name="help_apps_row">Which apps are in the row, their order and how they look.</string>
     <string name="help_shows_row">The row under your apps: Continue Watching and the channels your apps add.</string>
     <string name="help_screensaver">What the TV shows when nobody uses it for a while.</string>
@@ -293,7 +279,7 @@
     <string name="input_removed">Removed from the row.</string>
     <string name="sources_hint">Hold OK to pin an input to the row.</string>
     <!-- Remote keys: change what a button on the remote does -->
-    <string name="section_clock_weather">Clock &amp; weather</string>
+    <string name="section_clock_weather">Clock</string>
     <string name="section_remote_home">Home &amp; remote</string>
     <string name="section_lock">PIN lock</string>
     <string name="finish_setup">Finish setup</string>
@@ -413,4 +399,34 @@
     <string name="aerial_auto_cycle_time">Cycle time</string>
     <string name="aerial_auto_full_video">Full video</string>
     <string name="aerial_auto_next_video">Next video</string>
+    <string name="section_overlay">Overlay</string>
+    <string name="overlay_enable">Show overlay</string>
+    <string name="overlay_size">Overlay size</string>
+    <string name="overlay_size_pct">%1$d%%</string>
+    <string name="overlay_apps">Overlay apps</string>
+    <string name="overlay_same_as_home">Same as Home row</string>
+    <string name="overlay_recents">Recent apps</string>
+    <string name="overlay_recents_max">Max recents</string>
+    <string name="overlay_recents_count">%1$d</string>
+    <string name="overlay_names">App names</string>
+    <string name="overlay_timeout">Auto-hide</string>
+    <string name="overlay_timeout_s">%1$ds</string>
+    <string name="overlay_apps_count">%1$d selected</string>
+    <string name="help_overlay">The floating dock shown when you press Home inside another app.</string>
+    <string name="help_overlay_enable">When off, pressing Home inside another app opens Plume Home directly.</string>
+    <string name="help_overlay_size">Slide Left or Right to shrink or enlarge the overlay icons.</string>
+    <string name="help_overlay_apps">Use the Home row apps or choose specific apps to pin in the overlay.</string>
+    <string name="help_overlay_recents">Show recently opened apps after a divider, like a Dock. Skips apps already pinned.</string>
+    <string name="help_overlay_recents_max">How many recent apps appear next to your pinned overlay apps.</string>
+    <string name="help_overlay_names">When app labels appear under overlay icons.</string>
+    <string name="help_overlay_timeout">Hide the overlay automatically after being idle, or choose Never.</string>
+    <string name="sleep_timing">Go to sleep in</string>
+    <string name="help_sleep_timing">Turn off the TV and box after this much idle time. Uses Android sleep timeout.</string>
+    <string name="sleep_timing_failed">The TV could not save the sleep timeout. Open Android settings to change it.</string>
+    <string name="auto_choose_photos">Choose photos</string>
+    <string name="auto_all_photos">All photos (%1$d)</string>
+    <string name="auto_cycle_time">Cycle time</string>
+    <string name="auto_next_photo">Next photo</string>
+    <string name="auto_no_photos">Add photos to My Photos first.</string>
+    <string name="auto_no_collection">Download photos in Plume Collection first.</string>
 </resources>

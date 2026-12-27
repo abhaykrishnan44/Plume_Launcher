@@ -2,11 +2,9 @@ package dev.plume.allapps
 
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
-import android.util.LruCache
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -15,7 +13,6 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import dev.plume.HomeOverride
 import dev.plume.MainActivity
 import dev.plume.MainActivity.Companion.EASE
 import dev.plume.R
@@ -23,7 +20,6 @@ import dev.plume.home.App
 import dev.plume.home.launch
 import dev.plume.ui.pill
 import dev.plume.ui.label
-import dev.plume.ui.decode
 import dev.plume.home.style
 import dev.plume.ui.dp
 
@@ -42,11 +38,6 @@ class RecentWindowStrip(context: Context, attrs: AttributeSet?) : HorizontalScro
 internal class RecentWindows(private val a: MainActivity, private val open: () -> Boolean) {
     private val strip by lazy { a.findViewById<RecentWindowStrip>(R.id.recentWindows) }
     val row by lazy { a.findViewById<LinearLayout>(R.id.recentWindowRow) }
-
-    /** Recent apps' full-size Continue Watching art, apart so it never pushes the row's posters out. */
-    private val art = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
-    }
 
     /** Where the strip is, in windows from the first (fractional while it moves); see [place]. */
     private var at = 0f
@@ -89,36 +80,18 @@ internal class RecentWindows(private val a: MainActivity, private val open: () -
             .withEndAction { strip.alpha = 1f; strip.scaleX = 1f; strip.scaleY = 1f; done() }.start()
     }
 
-    /**
-     * What a window shows under its title bar: the app's last screen, else its Continue Watching art, else its banner
-     * (never stretched past its own size) or icon. Rounded inside the frosted frame, like a window on a pane.
-     */
-    private fun content(app: App, picture: Bitmap?, uri: String?, wide: Int): View = FrameLayout(a).apply {
+    /** What a window shows under its title bar: the app's banner (never stretched past its own size) or icon. */
+    private fun content(app: App, wide: Int): View = FrameLayout(a).apply {
         val inner = a.dp(8).toFloat()
         background = GradientDrawable().apply { cornerRadius = inner; setColor(0x26000000) }
         clipToOutline = true
         val image = ImageView(a).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
-        if (picture == null && uri == null) {
-            val banner = a.homeApps.appBanner(app)?.takeIf { it.intrinsicWidth >= a.dp(120) }
-            image.setImageDrawable(banner ?: app.icon)
-            image.scaleType = ImageView.ScaleType.FIT_CENTER
-            val w = banner?.let { minOf(it.intrinsicWidth, wide / 2) } ?: a.dp(88)
-            val h = banner?.let { w * it.intrinsicHeight / maxOf(1, it.intrinsicWidth) } ?: a.dp(88)
-            addView(image, FrameLayout.LayoutParams(w, h, Gravity.CENTER))
-            return@apply
-        }
-        image.scaleType = ImageView.ScaleType.CENTER_CROP
-        addView(image, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        if (picture != null) return@apply image.setImageBitmap(picture)
-        // The window is ~4x a card's width: the card's small RGB_565 poster would be stretched soft and banded.
-        val key = "window|$uri"
-        image.tag = key
-        art.get(key)?.let { return@apply image.setImageBitmap(it) }
-        a.posterIo.execute {
-            val bmp = try { a.decode(uri!!, wide, Bitmap.Config.ARGB_8888) } catch (e: Exception) { null } ?: return@execute
-            art.put(key, bmp)
-            a.ui.post { if (image.tag == key) image.setImageBitmap(bmp) }
-        }
+        val banner = a.homeApps.appBanner(app)?.takeIf { it.intrinsicWidth >= a.dp(120) }
+        image.setImageDrawable(banner ?: app.icon)
+        image.scaleType = ImageView.ScaleType.FIT_CENTER
+        val w = banner?.let { minOf(it.intrinsicWidth, wide / 2) } ?: a.dp(88)
+        val h = banner?.let { w * it.intrinsicHeight / maxOf(1, it.intrinsicWidth) } ?: a.dp(88)
+        addView(image, FrameLayout.LayoutParams(w, h, Gravity.CENTER))
     }
 
     /**
@@ -179,10 +152,7 @@ internal class RecentWindows(private val a: MainActivity, private val open: () -
         val edge = (containerWidth - width) / 2
         row.setPadding(edge, a.dp(16), edge, a.dp(8))
         motion?.cancel()
-        val previews = a.prefs.getBoolean(HomeOverride.RECENT_PREVIEWS, false)
         for ((index, app) in list.withIndex()) {
-            val preview = if (previews) RecentPreviews.get(a, app.pkg) else null
-            val image = a.homeCards.watchList.firstOrNull { it.pkg == app.pkg }?.image?.takeIf { preview == null }
             val window = LinearLayout(a).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(LinearLayout(a).apply {
@@ -197,7 +167,7 @@ internal class RecentWindows(private val a: MainActivity, private val open: () -
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 }, LinearLayout.LayoutParams(MATCH_PARENT, bar))
-                addView(content(app, preview, image, width), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
+                addView(content(app, width), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
                     setMargins(inset, 0, inset, inset)
                 })
                 a.style(this, a.dp(14), card = true)
